@@ -37,6 +37,7 @@
       <button id="btnReshuffle" class="chip" title="Acak ulang level ini" hidden>↻ Acak ulang</button>
       <button id="btnCam" class="chip cam-btn" title="Nyalakan kamera (tanpa suara)" hidden>📷</button>
       <button id="btnFull" class="chip" title="Layar penuh" hidden>⛶</button>
+      <button id="btnCtrl" class="chip" title="Ganti kontrol">🖱️</button>
       <button id="btnSound" class="chip" title="Suara">🔊</button>
       <button id="btnSide" class="chip side-toggle" title="Chat & pemain"><span id="sideIcon">💬</span><span id="unread" class="badge" hidden></span></button>
     </div>
@@ -85,6 +86,14 @@
         <span>Nama kamu</span>
         <input id="nameInput" maxlength="16" placeholder="mis. Hafidz">
       </label>
+      <div class="field">
+        <span>Kontrol</span>
+        <div id="ctrlPick" class="seg" role="group" aria-label="Kontrol">
+          <button type="button" data-ctrl="mouse">🖱️ Mouse</button>
+          <button type="button" data-ctrl="trackpad">💻 Trackpad</button>
+          <button type="button" data-ctrl="touch">👆 Sentuh</button>
+        </div>
+      </div>
       <label class="field small">
         <span>Mulai dari level</span>
         <input id="levelInput" type="number" min="1" max="30" value="1">
@@ -138,7 +147,7 @@
   <div id="toast" role="status"></div>
 
   <script src="js/vendor/peerjs.min.js"></script>
-  <script src="js/config.js?v=9"></script>
-  <script type="module" src="js/main.js?v=9"></script>
+  <script src="js/config.js?v=10"></script>
+  <script type="module" src="js/main.js?v=10"></script>
 </body>
 </html>

@@ -332,6 +332,11 @@ export default {
   icon: '⛳',
   ui: { tools: false, rotate: 'camera', view: true },
   hint: 'Tarik ke belakang seperti ketapel lalu lepas. ⟲ ⟳ / Q E / 2 jari = putar kamera, 🗺️ = lihat seluruh lapangan',
+  hints: {
+    mouse: 'Tahan klik, tarik ke belakang, lepas = pukul · Scroll / Q E = putar kamera · 🗺️ = seluruh lapangan',
+    trackpad: 'Klik = mulai bidik, gerakkan kursor ke belakang, klik lagi = pukul · Esc = batal · 2 jari geser = putar kamera',
+    touch: 'Tarik jari ke belakang lalu lepas untuk memukul · ⟲ ⟳ = putar kamera · 🗺️ = seluruh lapangan',
+  },
   makeDef,
   create: (def) => new GolfWorld(def),
   hud(w, myId) {

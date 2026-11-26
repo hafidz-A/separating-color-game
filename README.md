@@ -22,6 +22,16 @@ export const PHOTOS = [
 
 Selama daftarnya kosong (atau foto gagal dimuat), puzzle memakai gambar buatan otomatis.
 
+## Kontrol: mouse, trackpad, atau layar sentuh
+
+Game memilih otomatis (HP = sentuh, laptop = mouse; kalau terdeteksi scroll halus khas trackpad, pindah ke mode trackpad). Bisa diganti di menu awal atau tombol 🖱️/💻/👆 di atas.
+
+| | 🖱️ Mouse | 💻 Trackpad | 👆 Sentuh |
+|---|---|---|---|
+| 💊 Pilah Pil | Tahan klik + geser, scroll = putar | Klik = spatula turun, gerakkan kursor, klik lagi = angkat. Spatula ikut arah gerak | Geser 1 jari, spatula otomatis menghadap arah gerak |
+| 🧩 Puzzle | Tahan & geser, scroll / klik kanan = putar | Klik = ambil, klik lagi = taruh, 2 jari geser = putar | Geser kepingan, ketuk = putar |
+| ⛳ Golf | Tahan, tarik ke belakang, lepas | Klik = bidik, gerakkan kursor, klik lagi = pukul (Esc = batal) | Tarik jari, lepas; ⟲ ⟳ = kamera |
+
 ## Kontrol umum
 
 - **1–6** untuk emote, **Enter** untuk chat (di mode room).

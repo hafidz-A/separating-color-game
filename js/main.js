@@ -201,19 +201,24 @@ function updateHud() {
   $('hudSub').textContent = `${mode.icon} Level ${w.n} · ${info.sub} · ⏱ ${fmtTime(w.time)}`;
 }
 
+function hintFor(mode) {
+  return (mode.hints && mode.hints[S.ctrl]) || mode.hint;
+}
+
 // Show the controls, colours and title card that fit the current game.
 let uiMode = null;
 function applyModeUI(w, announce) {
   const mode = MODES[w.mode];
   document.body.dataset.game = w.mode;
-  if (uiMode !== w.mode) {
+  if (uiMode !== w.mode || applyModeUI.ctrl !== S.ctrl) {
     uiMode = w.mode;
+    applyModeUI.ctrl = S.ctrl;
     $('toolSweep').hidden = !mode.ui.tools;
     $('toolGrab').hidden = !mode.ui.tools;
     const rot = !!mode.ui.rotate && (w.mode !== 'puzzle' || w.rot);
     $('rotL').hidden = !rot;
     $('rotR').hidden = !rot;
-    $('hint').textContent = mode.hint;
+    $('hint').textContent = hintFor(mode);
   } else {
     const rot = !!mode.ui.rotate && (w.mode !== 'puzzle' || w.rot);
     $('rotL').hidden = !rot;
@@ -221,6 +226,7 @@ function applyModeUI(w, announce) {
   }
   $('btnView').hidden = !mode.ui.view;
   $('rotL').parentElement.classList.toggle('empty', !mode.ui.tools && $('rotL').hidden && !mode.ui.view);
+  if (announce) S.input.q = 0;
   if (w.mode === 'golf' && announce) {
     S.golf.auto = true;
     S.golf.aim = null;
@@ -232,7 +238,7 @@ function applyModeUI(w, announce) {
     b.querySelector('.b-icon').textContent = mode.icon;
     b.querySelector('.b-name').textContent = mode.name;
     b.querySelector('.b-level').textContent = `Level ${w.n}`;
-    b.querySelector('.b-hint').textContent = mode.hint;
+    b.querySelector('.b-hint').textContent = hintFor(mode);
     b.hidden = false;
     b.classList.remove('go');
     void b.offsetWidth;
@@ -804,6 +810,45 @@ function pointerToWorld(e) {
   S.input.y = p.y;
 }
 
+// ---- control schemes ----
+// mouse: hold & drag. trackpad: click to pick up / put down (no holding).
+// touch: drag with a finger, taps and big buttons; the spatula turns itself.
+const CTRL_ICON = { mouse: '🖱️', trackpad: '💻', touch: '👆' };
+const CTRL_NAME = { mouse: 'Mouse', trackpad: 'Trackpad', touch: 'Layar sentuh' };
+function detectCtrl() {
+  return matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
+}
+S.ctrl = store.get('ctrl', null) || detectCtrl();
+let ctrlChosen = !!store.get('ctrl', null);
+function setCtrl(c, chosen, quiet) {
+  if (!CTRL_NAME[c]) return;
+  S.ctrl = c;
+  document.body.dataset.ctrl = c;
+  if (chosen) { ctrlChosen = true; store.set('ctrl', c); }
+  S.input.d = false;
+  S.golf.aim = null;
+  $('btnCtrl').textContent = CTRL_ICON[c];
+  $('btnCtrl').title = `Kontrol: ${CTRL_NAME[c]} (klik untuk ganti)`;
+  for (const b of document.querySelectorAll('#ctrlPick button')) b.classList.toggle('on', b.dataset.ctrl === c);
+  if (S.world) applyModeUI(S.world, false);
+  if (!quiet) toast(`Kontrol: ${CTRL_ICON[c]} ${CTRL_NAME[c]}`, 1800);
+}
+// A trackpad scrolls in small, smooth steps (often sideways too); a mouse
+// wheel jumps in big notches. Switch once, unless the player picked a scheme.
+let padHints = 0;
+function sniffWheel(e) {
+  if (ctrlChosen || S.ctrl !== 'mouse') return;
+  const smooth = e.deltaMode === 0 && (Math.abs(e.deltaX) > 0.5 || Math.abs(e.deltaY) < 40 || !Number.isInteger(e.deltaY));
+  padHints = smooth ? padHints + 1 : 0;
+  if (padHints >= 6) {
+    setCtrl('trackpad', false, true);
+    toast('Sepertinya kamu pakai trackpad 💻 Klik sekali untuk ambil/taruh (ganti di tombol 💻 atas)', 4500);
+  }
+}
+let manualRotAt = 0;
+let press = null;
+let wheelAcc = 0;
+
 // Touch: one finger moves and pushes, a second finger twists the spatula.
 const touches = new Map();
 let twistAngle = null;
@@ -822,6 +867,7 @@ cv.addEventListener('pointermove', (e) => {
       let d = ang - twistAngle;
       while (d > Math.PI) d -= Math.PI * 2;
       while (d < -Math.PI) d += Math.PI * 2;
+      manualRotAt = performance.now();
       if (curGame() === 'pill') S.input.a += d;
       else if (curGame() === 'golf') { S.golf.yaw -= d; S.golf.auto = false; }
       else if (curGame() === 'puzzle') {
@@ -847,6 +893,25 @@ cv.addEventListener('pointerdown', (e) => {
     else if (curGame() === 'golf') toggleGolfView();
     return;
   }
+  if (e.pointerType === 'touch' && S.ctrl !== 'touch') setCtrl('touch', false, true);
+  if (e.pointerType !== 'touch' && S.ctrl === 'touch' && !ctrlChosen) setCtrl('mouse', false, true);
+
+  if (S.ctrl === 'trackpad') {
+    // Click toggles: first click picks up / puts the spatula down / starts
+    // aiming; the next click lets go / lifts / putts.
+    press = { x: e.clientX, y: e.clientY, t: performance.now(), wasDown: S.input.d };
+    pointerToWorld(e);
+    if (!S.input.d) {
+      S.input.d = true;
+      if (curGame() === 'golf') { S.golf.aim = { sx: e.clientX, sy: e.clientY }; S.input.gx = 0; S.input.gy = 0; }
+    } else {
+      S.input.d = false;
+      S.golf.aim = null;
+    }
+    return;
+  }
+
+  press = { x: e.clientX, y: e.clientY, t: performance.now() };
   try { cv.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
   if (e.pointerType === 'touch') {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -865,7 +930,21 @@ cv.addEventListener('pointerdown', (e) => {
   if (curGame() === 'golf') { S.golf.aim = { sx: e.clientX, sy: e.clientY }; S.input.gx = 0; S.input.gy = 0; }
 });
 const release = (e) => {
+  const pr = press;
+  press = null;
+  const moved = pr ? Math.hypot(e.clientX - pr.x, e.clientY - pr.y) : 0;
+  const quick = pr ? performance.now() - pr.t < 280 : false;
+  if (S.ctrl === 'trackpad' && e.pointerType !== 'touch') {
+    // Pressing, dragging and letting go still works like a normal drag.
+    if (pr && !pr.wasDown && moved > 14 && !quick) { S.input.d = false; S.golf.aim = null; }
+    return;
+  }
   S.golf.aim = null;
+  // Touch: a quick tap on a puzzle piece turns it.
+  if (e.pointerType === 'touch' && pr && quick && moved < 12 && touches.size <= 1 && curGame() === 'puzzle' && S.world.rot) {
+    lastStep = 0;
+    stepRotate(1);
+  }
   if (touches.delete(e.pointerId)) {
     if (touches.size < 2) twistAngle = null;
     if (e.pointerId === primaryId) primaryId = null;
@@ -879,9 +958,20 @@ cv.addEventListener('pointercancel', release);
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener('wheel', (e) => {
   e.preventDefault();
-  if (curGame() === 'puzzle') stepRotate(Math.sign(e.deltaY));
-  else if (curGame() === 'golf') { S.golf.yaw += Math.sign(e.deltaY) * 0.12; S.golf.auto = false; }
-  else S.input.a += Math.sign(e.deltaY) * 0.14;
+  sniffWheel(e);
+  // Scroll amount, in pixels, along whichever axis moved most.
+  const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
+  const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit;
+  manualRotAt = performance.now();
+  if (curGame() === 'puzzle') {
+    wheelAcc += d;
+    if (Math.abs(wheelAcc) > 80) { stepRotate(Math.sign(wheelAcc)); wheelAcc = 0; }
+  } else if (curGame() === 'golf') {
+    S.golf.yaw += Math.max(-0.3, Math.min(0.3, d * 0.003));
+    S.golf.auto = false;
+  } else {
+    S.input.a += Math.max(-0.35, Math.min(0.35, d * 0.0016));
+  }
 }, { passive: false });
 
 window.addEventListener('keydown', (e) => {
@@ -892,6 +982,8 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   const k = e.key.toLowerCase();
+  if (k === 'q' || k === 'e') manualRotAt = performance.now();
+  if (e.key === 'Escape') { S.input.d = false; S.input.gx = 0; S.input.gy = 0; S.golf.aim = null; return; }
   if ((k === 'q' || k === 'e') && curGame() === 'puzzle') { if (!e.repeat) stepRotate(k === 'q' ? -1 : 1); }
   else if (k === 'q') rotDir = -1;
   else if (k === 'e') rotDir = 1;
@@ -909,6 +1001,7 @@ function holdButton(el, dir) {
   const stop = () => { rotDir = 0; };
   el.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    manualRotAt = performance.now();
     if (curGame() === 'puzzle') { lastStep = 0; stepRotate(dir); } else rotDir = dir;
   });
   el.addEventListener('pointerup', stop);
@@ -999,6 +1092,14 @@ function ensureName() {
 $('btnSolo').addEventListener('click', () => { ac(); ensureName(); startSolo(chosenLevel()); });
 $('btnHost').addEventListener('click', () => { ac(); ensureName(); startHost(chosenLevel()); });
 $('btnView').addEventListener('click', toggleGolfView);
+$('btnCtrl').addEventListener('click', () => {
+  const order = ['mouse', 'trackpad', 'touch'];
+  setCtrl(order[(order.indexOf(S.ctrl) + 1) % order.length], true);
+});
+for (const b of document.querySelectorAll('#ctrlPick button')) {
+  b.addEventListener('click', () => setCtrl(b.dataset.ctrl, true, true));
+}
+setCtrl(S.ctrl, false, true);
 $('joinForm').addEventListener('submit', (e) => { e.preventDefault(); ac(); ensureName(); joinRoom($('codeInput').value); });
 $('codeInput').addEventListener('input', () => { $('codeInput').value = cleanCode($('codeInput').value); });
 
@@ -1065,6 +1166,22 @@ let last = performance.now();
 let acc = 0;
 const STEP = 1 / 60;
 
+// Trackpad & touch: while pushing, the spatula turns to face the way you
+// move (like a bulldozer blade), so you rarely need to rotate by hand.
+let lastBladeX = 0, lastBladeY = 0;
+function autoBlade(w, dt, now) {
+  const x = S.input.x, y = S.input.y;
+  const vx = x - lastBladeX, vy = y - lastBladeY;
+  lastBladeX = x; lastBladeY = y;
+  if (!w || w.mode !== 'pill' || S.ctrl === 'mouse' || !S.input.d || S.input.k !== 'sweep') return;
+  if (now - manualRotAt < 1500 || dt <= 0) return;
+  if (Math.hypot(vx, vy) / dt < 80) return;
+  const target = Math.atan2(vy, vx) + Math.PI / 2;
+  // The blade is symmetric, so turn the short way (modulo half a turn).
+  let d = ((target - S.input.a) % Math.PI + Math.PI * 1.5) % Math.PI - Math.PI / 2;
+  S.input.a += d * Math.min(1, dt * 8);
+}
+
 // Golf camera: after each putt, once your ball stops, turn to face the next
 // part of the course (unless you have turned the camera yourself).
 function golfCamera(w, dt) {
@@ -1094,7 +1211,8 @@ function frame(now) {
   last = now;
   const w = S.world;
 
-  if (rotDir && (!w || w.mode === 'pill')) S.input.a += rotDir * 3 * dt;
+  if (rotDir && (!w || w.mode === 'pill')) { S.input.a += rotDir * 3 * dt; manualRotAt = now; }
+  autoBlade(w, dt, now);
   if (rotDir && w && w.mode === 'golf') { S.golf.yaw += rotDir * 1.8 * dt; S.golf.auto = false; }
   if (w && w.mode === 'golf') golfCamera(w, dt);
   if (S.input.a > Math.PI) S.input.a -= Math.PI * 2;

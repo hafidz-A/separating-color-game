@@ -87,6 +87,11 @@ export default {
   icon: '💊',
   ui: { tools: true, rotate: 'smooth' },
   hint: 'Tahan & geser untuk mendorong pil ke wadah yang warnanya sama',
+  hints: {
+    mouse: 'Tahan klik + geser = dorong pil · Scroll / Q E = putar · Klik kanan / Spasi = jepit',
+    trackpad: 'Klik sekali = spatula turun, gerakkan kursor untuk mendorong, klik lagi = angkat · Spatula ikut arah gerak · 2 jari geser = putar',
+    touch: 'Geser 1 jari untuk mendorong, spatula otomatis menghadap arah gerak · 🤏 = jepit · ⟲ ⟳ = putar',
+  },
   makeDef: (n, seed) => ({ ...makeLevel(n, seed), mode: 'pill' }),
   create: (def) => new PillWorld(def),
   hud(w) {

@@ -67,7 +67,7 @@ class PuzzleWorld {
   tool(pid) {
     let t = this.tools.get(pid);
     if (!t) {
-      t = { pid, x: this.W / 2, y: this.H / 2, a: 0, kind: 'hand', down: false, seen: 0, q: null, held: -1, ox: 0, oy: 0, wasDown: false };
+      t = { pid, x: this.W / 2, y: this.H / 2, a: 0, kind: 'hand', down: false, seen: 0, q: 0, held: -1, ox: 0, oy: 0, wasDown: false };
       this.tools.set(pid, t);
     }
     return t;
@@ -87,9 +87,9 @@ class PuzzleWorld {
     t.x = Math.max(0, Math.min(this.W, +inp.x || 0));
     t.y = Math.max(0, Math.min(this.H, +inp.y || 0));
     t.down = !!inp.d;
+    // Each player's turn counter starts at 0 every level.
     const q = inp.q | 0;
-    if (t.q === null) t.q = q;
-    else if (q !== t.q) {
+    if (q !== t.q) {
       const steps = ((q - t.q) % 4 + 4) % 4;
       t.q = q;
       this.turn(t, steps);
@@ -129,7 +129,7 @@ class PuzzleWorld {
         if (!t.down) {
           p.holder = -1;
           t.held = -1;
-          if (p.q === 0 && Math.abs(p.x - p.tx) < PIECE * 0.28 && Math.abs(p.y - p.ty) < PIECE * 0.28) {
+          if (p.q === 0 && Math.abs(p.x - p.tx) < PIECE * 0.34 && Math.abs(p.y - p.ty) < PIECE * 0.34) {
             p.x = p.tx; p.y = p.ty; p.placed = true;
             this.events.push({ k: 'point', by: t.pid, x: p.x, y: p.y, ring: '#ffd36b', pts: 1, sfx: 'snap' });
           }
@@ -191,6 +191,11 @@ export default {
   icon: '🧩',
   ui: { tools: false, rotate: 'step' },
   hint: 'Tahan & geser kepingan ke bingkai. Putar dulu kalau miring (⟲ ⟳ / Q E / scroll)',
+  hints: {
+    mouse: 'Tahan & geser kepingan ke bingkai · Scroll / klik kanan / Q E = putar kepingan miring',
+    trackpad: 'Klik kepingan = ambil, gerakkan kursor, klik lagi = taruh · 2 jari geser / Q E = putar',
+    touch: 'Geser kepingan dengan jari ke bingkai · Ketuk kepingan = putar',
+  },
   makeDef,
   create: (def) => new PuzzleWorld(def),
   hud(w) {
