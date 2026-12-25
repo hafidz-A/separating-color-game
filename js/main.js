@@ -402,8 +402,19 @@ function showEvent(ev) {
     sfx.splash();
     S.fx.push({ x: ev.x, y: ev.y, ring: '#4fc3ff', text: 'Byur! +1', t0: performance.now(), color: '#2f8fd6' });
   } else if (ev.k === 'drop') {
-    const wp = WEAPONS[ev.w | 0];
-    if (wp && ev.by === S.myId) { sfx.snap(); toast(`Dapat ${wp.icon} ${wp.name}! Ketuk ikonnya untuk pakai`, 2200); }
+    if (ev.w === 'cow') {
+      S.fx.push({ x: ev.x, y: ev.y, ring: '#ff5d8f', text: '🎁🐄', t0: performance.now(), color: '#ff5d8f' });
+      if (ev.by === S.myId) { sfx.snap(); toast('Dapat 🐄 Sapi dari kurcaci! Ketuk ikonnya, sapinya bantu motong rumput 20 detik', 2600); }
+    } else {
+      const wp = WEAPONS[ev.w | 0];
+      if (wp && ev.by === S.myId) { sfx.snap(); toast(`Dapat ${wp.icon} ${wp.name}! Ketuk ikonnya untuk pakai`, 2200); }
+    }
+  } else if (ev.k === 'boost') {
+    S.fx.push({ x: ev.x, y: ev.y, ring: '#ffd84d', text: '⚡ Ngebut!', t0: performance.now(), color: '#e0a800' });
+    if (ev.by === S.myId) { [0, 4, 7].forEach((st, i) => tone(600 * Math.pow(2, st / 12), 0.09, 'square', 0.04, i * 0.05)); }
+  } else if (ev.k === 'cow') {
+    tone(220, 0.35, 'sawtooth', 0.04); tone(170, 0.45, 'sawtooth', 0.04, 0.2); // moo
+    S.fx.push({ x: ev.x, y: ev.y, ring: '#ffffff', text: 'Moo! 🐄', t0: performance.now(), color: '#ff5d8f' });
   } else if (ev.k === 'weapon') {
     if (ev.by === S.myId) sfx.hole();
   } else if (ev.k === 'boom') {
@@ -791,6 +802,7 @@ function clientSnapshot(msg) {
         ring: /^#[0-9a-f]{3,8}$/i.test(ev.ring || '') ? ev.ring : undefined,
         sfx: typeof ev.sfx === 'string' ? ev.sfx : undefined,
         text: typeof ev.text === 'string' ? ev.text.slice(0, 20) : undefined,
+        w: typeof ev.w === 'number' || ev.w === 'cow' ? ev.w : undefined,
       });
     }
   }
@@ -1241,7 +1253,7 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'q' || k === 'e') manualRotAt = performance.now();
   if (curGame() === 'mow' && STICK_KEYS[k]) { e.preventDefault(); stick.keys.add(STICK_KEYS[k]); applyStick(); return; }
-  if (k === 'f' && curGame() === 'zombie') { useWeapon(0); return; }
+  if (k === 'f' && (curGame() === 'zombie' || curGame() === 'mow')) { useWeapon(0); return; }
   if (e.key === 'Escape') { S.input.d = false; S.input.gx = 0; S.input.gy = 0; S.golf.aim = null; return; }
   if ((k === 'q' || k === 'e') && curGame() === 'puzzle') { if (!e.repeat) stepRotate(k === 'q' ? -1 : 1); }
   else if (k === 'q') rotDir = -1;
@@ -1498,19 +1510,55 @@ function toggleGolfView() {
   toast(S.golf.overview ? 'Lihat seluruh lapangan 🗺️' : 'Kamera di belakang bolamu ⛳', 1600);
 }
 
+// ---- Babat Rumput: the item bag (cows from gnomes) ----
+function renderCowBag(w) {
+  const me = w.mowers.get(S.myId);
+  if (!me) return;
+  const left = w.cowLeft(S.myId);
+  const zoom = w.boostLeft(S.myId);
+  const parts = [];
+  if (zoom > 0) parts.push(`⚡ Ngebut ${Math.ceil(zoom)} dtk`);
+  if (left > 0) parts.push(`🐄 Sapi ${Math.ceil(left)} dtk`);
+  $('wpActive').textContent = parts.length ? parts.join(' · ') : '🎒 Tas: tabrak kurcaci 🎁';
+  const frac = zoom > 0 ? zoom / 5 : left / 20;
+  $('wpTimer').style.width = `${Math.max(0, Math.min(100, frac * 100))}%`;
+  $('wpTimer').parentElement.hidden = !(zoom > 0 || left > 0);
+  const key = 'cow' + me.inv.length;
+  if (key === weaponKey) return;
+  weaponKey = key;
+  const box = $('wpSlots');
+  box.textContent = '';
+  for (let i = 0; i < 3; i++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'wp-slot';
+    if (i < me.inv.length) {
+      b.textContent = '🐄';
+      b.title = 'Sapi: bantu motong rumput 20 detik';
+      b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); useWeapon(i); });
+    } else {
+      b.disabled = true;
+      b.textContent = '·';
+    }
+    box.append(b);
+  }
+}
+
 // ---- zombie game: crosshair + weapon bag ----
+let weaponKey = '';
 function useWeapon(slot) {
   const w = S.world;
-  if (!w || w.mode !== 'zombie') return;
+  if (!w || !w.use) return;
   if (S.mode === 'client') S.net.send({ t: 'use', slot });
   else w.use(S.myId, slot);
 }
-let weaponKey = '';
 function renderZombieUI(w, now) {
   const on = !!w && w.mode === 'zombie' && S.phase === 'play';
+  const bag = !!w && w.mode === 'mow' && S.phase === 'play';
   if (on && !S.cross) S.cross = { x: window.innerWidth / 2, y: window.innerHeight * 0.42 };
-  $('weapons').hidden = !on;
+  $('weapons').hidden = !(on || bag);
   $('crosshair').hidden = !(on && S.cross && S.hasPointer);
+  if (bag) { renderCowBag(w); return; }
   if (!on) return;
   $('crosshair').style.transform = `translate(${S.cross.x}px, ${S.cross.y}px)`;
   $('crosshair').classList.toggle('firing', !!S.input.d);
@@ -1527,7 +1575,7 @@ function renderZombieUI(w, now) {
   $('wpActive').textContent = `${wp.icon} ${wp.name}`;
   $('wpTimer').style.width = me.w ? `${Math.max(0, Math.min(100, left / 20 * 100))}%` : '0%';
   $('wpTimer').parentElement.hidden = !me.w;
-  const key = me.inv.join(',');
+  const key = 'z' + me.inv.join(',');
   if (key !== weaponKey) {
     weaponKey = key;
     const box = $('wpSlots');

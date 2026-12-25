@@ -110,6 +110,9 @@ export class MowScene {
     const blossom = toyMaterial('#ffb3c8', { clearcoat: 0.2 });
     const trunkMat = toyMaterial('#a97c50', { clearcoat: 0 });
     const flowerCols = ['#ff6f91', '#ffd84d', '#c28bff', '#ff9a4d', '#ffffff'].map((c) => toyMaterial(c));
+    this.giftMeshes = new Map();
+    const giftBox = toyMaterial('#ff5d8f');
+    const ribbon = toyMaterial('#ffd84d');
     world.obs.forEach((o, i) => {
       const grp = new THREE.Group();
       if (o.t === 'tree') {
@@ -129,6 +132,17 @@ export class MowScene {
         const hat = new THREE.Mesh(new THREE.ConeGeometry(7, 18, 12), toyMaterial('#ff4d6d'));
         hat.position.y = 32;
         grp.add(body, face, beard, hat);
+        // A floating gift (a cow inside!) while the gnome still has one.
+        const gift = new THREE.Group();
+        const box = new THREE.Mesh(new THREE.BoxGeometry(14, 12, 14), giftBox);
+        const r1 = new THREE.Mesh(new THREE.BoxGeometry(15, 12.5, 3), ribbon);
+        const r2 = new THREE.Mesh(new THREE.BoxGeometry(3, 12.5, 15), ribbon);
+        const bow = new THREE.Mesh(new THREE.TorusGeometry(3, 1.2, 6, 12), ribbon);
+        bow.position.y = 8;
+        gift.add(box, r1, r2, bow);
+        gift.position.y = 56;
+        grp.add(gift);
+        this.giftMeshes.set(i, gift);
         grp.position.set(X(o.x), 0, Z(o.y));
       } else if (o.t === 'bed') {
         const box = new THREE.Mesh(new THREE.BoxGeometry(o.w, 10, o.h), toyMaterial('#c98f5f', { clearcoat: 0 }));
@@ -178,6 +192,16 @@ export class MowScene {
     this.syncGrass(world, true);
 
     this.mowers = new Map();
+    this.boostMeshes = new Map();
+    const bolt = new THREE.Shape();
+    bolt.moveTo(2, 14); bolt.lineTo(-7, 0); bolt.lineTo(-1, 0); bolt.lineTo(-4, -14); bolt.lineTo(7, 2); bolt.lineTo(1, 2); bolt.closePath();
+    this.boltGeo = new THREE.ExtrudeGeometry(bolt, { depth: 3, bevelEnabled: true, bevelThickness: 1, bevelSize: 1, bevelSegments: 2 });
+    this.boltGeo.center();
+    this.boltMat = new THREE.MeshStandardMaterial({ color: '#ffd84d', emissive: '#ffb300', emissiveIntensity: 0.6 });
+    this.glowMat = new THREE.MeshBasicMaterial({ color: '#fff1a8', transparent: true, opacity: 0.6 });
+    this.sparkMat = new THREE.MeshBasicMaterial({ color: '#ffe066' });
+    this.cows = new Map();
+    this.cowMats = { white: toyMaterial('#ffffff'), black: toyMaterial('#2c2c3a', { clearcoat: 0.2 }), pink: toyMaterial('#ffb3c8'), horn: toyMaterial('#fff3d6') };
     this.bits = [];
     this.bitPool = [];
     this.bitGeo = new THREE.BoxGeometry(2.5, 1, 4);
@@ -248,6 +272,60 @@ export class MowScene {
     return o;
   }
 
+  cow(c, color, core) {
+    let o = this.cows.get(c.id);
+    if (o) return o;
+    const M = this.cowMats;
+    const grp = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(26, 18, 40), M.white);
+    body.position.y = 22;
+    const spots = [[-13.2, 25, 4, 9], [13.2, 20, -8, 7], [-13.2, 18, -12, 6], [0, 31.2, -4, 8]];
+    for (const [x, y, z, r] of spots) {
+      const sp = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), M.black);
+      sp.scale.set(x ? 0.25 : 1, x ? 1 : 0.25, 1);
+      sp.position.set(x, y, z);
+      grp.add(sp);
+    }
+    const head = new THREE.Group();
+    const skull = new THREE.Mesh(new THREE.BoxGeometry(16, 15, 16), M.white);
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 6), M.pink);
+    snout.position.set(0, -3, 9);
+    head.add(skull, snout);
+    for (const s of [-1, 1]) {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(2, 7, 8), M.horn);
+      horn.position.set(s * 5, 10, -2);
+      const ear = new THREE.Mesh(new THREE.BoxGeometry(7, 3, 4), M.white);
+      ear.position.set(s * 10, 4, -2);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(1.8, 8, 6), M.black);
+      eye.position.set(s * 4, 3, 8.2);
+      head.add(horn, ear, eye);
+    }
+    head.position.set(0, 30, 24);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(9, 2, 6, 16), toyMaterial(color));
+    collar.position.set(0, 26, 17);
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), toyMaterial('#ffd84d'));
+    bell.position.set(0, 18, 21);
+    const legs = [];
+    for (const [x, z] of [[-9, 13], [9, 13], [-9, -13], [9, -13]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 14, 8), M.white);
+      leg.geometry.translate(0, -7, 0);
+      leg.position.set(x, 14, z);
+      const hoof = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 3, 8), M.black);
+      hoof.position.y = -13;
+      leg.add(hoof);
+      grp.add(leg);
+      legs.push(leg);
+    }
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 14, 6), M.white);
+    tail.position.set(0, 24, -22); tail.rotation.x = 0.5;
+    grp.add(body, head, collar, bell, tail);
+    grp.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    core.levelGroup.add(grp);
+    o = { grp, head, legs, collar };
+    this.cows.set(c.id, o);
+    return o;
+  }
+
   controlsCamera(world, view, core, now) {
     const me = world.mowers.get(view.myId);
     const dt = Math.min(0.1, (now - (this.lastCamT || now)) / 1000);
@@ -292,6 +370,7 @@ export class MowScene {
       // Grass clippings fly out the side while cutting.
       if (m.cutting && Math.random() < 0.7) {
         const b = this.bitPool.pop() || new THREE.Mesh(this.bitGeo, this.bitMat);
+        b.material = this.bitMat;
         const side = Math.random() < 0.5 ? -1 : 1;
         b.position.set(this.X(m.rx) - Math.sin(m.ra) * 18 * side, 6, this.Z(m.ry) + Math.cos(m.ra) * 18 * side);
         core.levelGroup.add(b);
@@ -299,6 +378,61 @@ export class MowScene {
       }
     }
     for (const [pid, o] of this.mowers) o.grp.visible = seen.has(pid);
+
+    // ⚡ pickups spin and glow.
+    const seenB = new Set();
+    for (const b of world.boosts.values()) {
+      let o = this.boostMeshes.get(b.id);
+      if (!o) {
+        const grp = new THREE.Group();
+        const boltM = new THREE.Mesh(this.boltGeo, this.boltMat);
+        boltM.scale.setScalar(1.3);
+        boltM.castShadow = true;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(18, 2.5, 8, 24).rotateX(Math.PI / 2), this.glowMat);
+        ring.position.y = -24;
+        grp.add(boltM, ring);
+        core.levelGroup.add(grp);
+        o = { grp, bolt: boltM };
+        this.boostMeshes.set(b.id, o);
+      }
+      seenB.add(b.id);
+      o.grp.position.set(this.X(b.x), 30 + Math.sin(now / 250 + b.id) * 4, this.Z(b.y));
+      o.bolt.rotation.y = now / 300;
+    }
+    for (const [id, o] of this.boostMeshes) if (!seenB.has(id)) { core.levelGroup.remove(o.grp); this.boostMeshes.delete(id); }
+    // Boosted mowers leave a sparkly yellow trail.
+    for (const m of world.mowers.values()) {
+      const boosted = (m.boostLeft ?? (m.boost - world.time)) > 0;
+      if (!boosted || Math.random() > 0.6) continue;
+      const b = this.bitPool.pop() || new THREE.Mesh(this.bitGeo, this.bitMat);
+      b.material = this.sparkMat;
+      b.position.set(this.X(m.rx) - Math.cos(m.ra) * 20, 8, this.Z(m.ry) - Math.sin(m.ra) * 20);
+      core.levelGroup.add(b);
+      this.bits.push({ b, life: 0.4, v: new THREE.Vector3((Math.random() - 0.5) * 40, 50, (Math.random() - 0.5) * 40) });
+    }
+
+    // Gifts on gnomes bob and spin until someone collects them.
+    for (const [i, gift] of this.giftMeshes) {
+      gift.visible = world.gifts.has(i);
+      gift.position.y = 56 + Math.sin(now / 300 + i) * 3;
+      gift.rotation.y = now / 600 + i;
+    }
+    // Helper cows walk, swing their legs and nod while munching.
+    const seenCow = new Set();
+    for (const c of world.cows.values()) {
+      const owner = colors.get(c.owner);
+      const o = this.cow(c, owner ? owner.color : '#ffffff', core);
+      seenCow.add(c.id);
+      o.grp.position.set(this.X(c.rx), 0, this.Z(c.ry));
+      o.grp.rotation.y = Math.PI / 2 - c.ra;
+      const t = now / 1000 + c.id;
+      const swing = Math.sin(t * 9) * 0.5;
+      o.legs[0].rotation.x = swing; o.legs[3].rotation.x = swing;
+      o.legs[1].rotation.x = -swing; o.legs[2].rotation.x = -swing;
+      o.head.rotation.x = c.eating ? 0.5 + Math.sin(t * 10) * 0.25 : 0;
+      o.head.position.y = c.eating ? 24 : 30;
+    }
+    for (const [id, o] of this.cows) if (!seenCow.has(id)) { core.levelGroup.remove(o.grp); this.cows.delete(id); }
     for (let i = this.bits.length - 1; i >= 0; i--) {
       const it = this.bits[i];
       it.life -= dt;

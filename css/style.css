@@ -487,7 +487,7 @@ body[data-game='zombie'] #cv { cursor: none; }
 }
 .wp-slot:disabled { background: rgba(255, 255, 255, 0.6); color: var(--ink-soft); box-shadow: 0 3px 0 var(--card-edge); font-size: 20px; }
 .wp-slot:not(:disabled) { animation: pop 0.3s ease-out; }
-@media (min-width: 901px) { #weapons { right: 268px; bottom: 20px; } }
+@media (min-width: 901px) { #weapons { right: 268px; bottom: 84px; } }
 #crosshair.lock { border-color: #ff3b5c; box-shadow: 0 0 0 3px rgba(255, 59, 92, 0.45), inset 0 0 0 2px rgba(255, 59, 92, 0.5); animation: lockpulse 0.5s ease-in-out infinite alternate; }
 #crosshair.lock::before, #crosshair.lock::after { background: #ff3b5c; }
 @keyframes lockpulse { from { scale: 0.9; } to { scale: 1.12; } }
