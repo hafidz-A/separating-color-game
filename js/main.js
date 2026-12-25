@@ -1445,6 +1445,7 @@ function useWeapon(slot) {
 let weaponKey = '';
 function renderZombieUI(w, now) {
   const on = !!w && w.mode === 'zombie' && S.phase === 'play';
+  if (on && !S.cross) S.cross = { x: window.innerWidth / 2, y: window.innerHeight * 0.42 };
   $('weapons').hidden = !on;
   $('crosshair').hidden = !(on && S.cross && S.hasPointer);
   if (!on) return;

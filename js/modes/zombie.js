@@ -54,9 +54,9 @@ class ZombieWorld {
     this.nextId = 1;
     for (const z of def.zombies || []) this.addZombie(z[1], z[2], z[3], z[0], z[4]);
     this.players = new Map();
-    for (const p of def.players || []) this.join(p[0]);
     this.tools = new Map();
     this.events = [];
+    for (const p of def.players || []) this.join(p[0]);
     this.spawnT = 1.2;
     this.failed = false;
   }
