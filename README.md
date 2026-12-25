@@ -8,7 +8,7 @@ Kumpulan game santai 3D di browser buat dimainkan sendiri, berdua sama pasangan,
 | 🧩 **Pasang Puzzle** | Geser kepingan jigsaw ke tempatnya di bingkai (tidak ada kepingan miring). | kepingan makin banyak (6 → 48), gambar makin samar |
 | ⛳ **Golf Mini** | Tahan di mana saja, tarik ke belakang seperti ketapel, lepas untuk memukul. Tiap pemain punya bola sendiri. | lintasan lebih panjang & berbelok, ada bumper, pasir, kolam air, kincir berputar, dan sekat. **Lintasan selalu baru tiap level.** |
 
-Di menu awal pilih game yang mau dimainkan (1, 2, atau ketiganya). Game yang dipilih diacak tiap level. Nggak suka levelnya? Tekan **⏭️ Lewati**: main sendiri / host langsung lewat; di room, tamu menekan ⏭️ dan level dilewati kalau setengah pemain setuju.
+Pilih game yang mau dimainkan (1, 2, atau ketiganya) di menu awal, atau kapan saja lewat tombol **🎮** saat main: centang ✓ game yang ikut diacak, atau tekan **▶ Main** untuk langsung pindah ke game itu. Semua pemain di room bisa mengganti. Game yang dipilih diacak tiap level. Nggak suka levelnya? Tekan **⏭️ Lewati**: main sendiri / host langsung lewat; di room, tamu menekan ⏭️ dan level dilewati kalau setengah pemain setuju.
 
 ## Foto untuk puzzle
 

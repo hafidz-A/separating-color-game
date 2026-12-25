@@ -228,7 +228,7 @@ function applyModeUI(w, announce) {
   }
   $('btnView').hidden = !mode.ui.view;
   $('rotL').parentElement.classList.toggle('empty', !mode.ui.tools && $('rotL').hidden && !mode.ui.view);
-  if (announce) { S.input.q = 0; $('btnSkip').disabled = false; }
+  if (announce) { S.input.q = 0; $('btnSkip').disabled = false; renderGamesPanel(); }
   if (w.mode === 'golf' && announce) {
     S.golf.auto = true;
     S.golf.aim = null;
@@ -266,6 +266,8 @@ function showGame() {
   $('roomCode').textContent = S.code || '';
   $('chatWrap').hidden = !online;
   $('btnSkip').hidden = false;
+  $('btnGames').hidden = false;
+  closeGamesPanel();
   $('btnCam').hidden = !online;
   $('chatLog').textContent = '';
   $('feed').textContent = '';
@@ -282,6 +284,7 @@ function backToLobby(msg) {
   S.mode = null;
   S.world = null;
   cams.reset();
+  closeGamesPanel();
   delete document.body.dataset.game;
   uiMode = null;
   S.players.clear();
@@ -395,6 +398,80 @@ function sysMsg(m) {
   if (S.net) S.net.broadcast({ t: 'sys', m });
 }
 
+// ---- choosing games (anyone in the room can change it; the host applies it)
+function cleanGames(list, fallback) {
+  const out = MODE_IDS.filter((m) => list.includes(m));
+  return out.length ? out : fallback;
+}
+
+function hostSetGames(games, byName) {
+  S.games = games;
+  if (S.mode !== 'client') store.set('games', games);
+  renderGamesPanel();
+  renderGamePick();
+  if (S.net) {
+    S.net.broadcast({ t: 'gameset', games });
+    sysMsg(`🎮 ${byName || 'Seseorang'} memilih: ${games.map((g) => MODES[g].icon + ' ' + MODES[g].name).join(', ')}`);
+  }
+}
+
+function hostPlayNow(mode, byName) {
+  if (!S.world) return;
+  if (!S.games.includes(mode)) hostSetGames(MODE_IDS.filter((m) => m === mode || S.games.includes(m)), byName);
+  if (S.net) sysMsg(`▶ ${byName || 'Seseorang'} pindah ke ${MODES[mode].icon} ${MODES[mode].name}`);
+  clearTimeout(S.clearTimer);
+  hostNewLevel(S.world.n, mode);
+}
+
+function requestGames(games) {
+  if (S.mode === 'client') { S.net.send({ t: 'setgames', games }); S.games = games; renderGamesPanel(); }
+  else { const me = S.players.get(S.myId); hostSetGames(games, me && me.name); }
+}
+
+function requestPlay(mode) {
+  closeGamesPanel();
+  if (S.mode === 'client') { S.net.send({ t: 'playnow', mode }); toast(`Pindah ke ${MODES[mode].name}…`, 1500); }
+  else { const me = S.players.get(S.myId); hostPlayNow(mode, me && me.name); }
+}
+
+function renderGamesPanel() {
+  const box = $('gamesList');
+  if (!box) return;
+  box.textContent = '';
+  const cur = S.world ? S.world.mode : null;
+  for (const id of MODE_IDS) {
+    const m = MODES[id];
+    const on = S.games.includes(id);
+    const row = document.createElement('div');
+    row.className = 'gp-row' + (on ? ' on' : '') + (cur === id ? ' cur' : '');
+    const tick = document.createElement('button');
+    tick.type = 'button';
+    tick.className = 'gp-tick';
+    tick.setAttribute('aria-pressed', on ? 'true' : 'false');
+    tick.title = on ? 'Ikut diacak (ketuk untuk keluarkan)' : 'Tidak diacak (ketuk untuk ikutkan)';
+    tick.textContent = on ? '✓' : '';
+    tick.addEventListener('click', () => {
+      const next = on ? S.games.filter((g) => g !== id) : MODE_IDS.filter((g) => g === id || S.games.includes(g));
+      if (!next.length) { toast('Minimal 1 game harus dicentang', 1800); return; }
+      requestGames(next);
+    });
+    const name = document.createElement('div');
+    name.className = 'gp-name';
+    name.textContent = `${m.icon} ${m.name}`;
+    if (cur === id) { const now = document.createElement('small'); now.textContent = 'sedang dimainkan'; name.append(now); }
+    const play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'btn primary gp-play';
+    play.textContent = '▶ Main';
+    play.addEventListener('click', () => requestPlay(id));
+    row.append(tick, name, play);
+    box.append(row);
+  }
+}
+
+function openGamesPanel() { renderGamesPanel(); $('gamesPanel').hidden = false; }
+function closeGamesPanel() { $('gamesPanel').hidden = true; }
+
 function hostSkip(byName) {
   if (!S.world || S.phase !== 'play') return;
   const n = S.world.n;
@@ -460,7 +537,7 @@ const hostHandlers = {
       const p = { id, name: cleanName(msg.name), color: freeColor(), score: 0, lvl: 0, conn, peer: conn.peer, cam: false };
       S.players.set(id, p);
       S.world.join(id);
-      conn.send({ t: 'welcome', id, code: S.code, players: playerList(), def: S.world.describe(), phase: S.phase, hist: S.chatHistory });
+      conn.send({ t: 'welcome', id, code: S.code, players: playerList(), def: S.world.describe(), phase: S.phase, hist: S.chatHistory, games: S.games });
       S.net.broadcast({ t: 'players', list: playerList(), join: p.name }, conn);
       cams.sync();
       addChat('', '', `${p.name} bergabung 👋`, true);
@@ -487,6 +564,10 @@ const hostHandlers = {
       showChat(p.id, m);
     } else if (msg.t === 'skip') {
       hostSkipVote(p);
+    } else if (msg.t === 'setgames') {
+      if (Array.isArray(msg.games)) hostSetGames(cleanGames(msg.games, S.games), p.name);
+    } else if (msg.t === 'playnow') {
+      if (MODES[msg.mode]) hostPlayNow(msg.mode, p.name);
     } else if (msg.t === 'cam') {
       p.cam = !!msg.on;
       S.net.broadcast({ t: 'players', list: playerList() });
@@ -565,6 +646,7 @@ const clientHandlers = {
       case 'welcome':
         S.myId = msg.id;
         S.code = msg.code;
+        if (Array.isArray(msg.games)) S.games = cleanGames(msg.games, S.games);
         setPlayers(msg.players);
         clientLoadLevel(msg.def);
         S.phase = msg.phase === 'clear' ? 'clear' : 'play';
@@ -600,6 +682,9 @@ const clientHandlers = {
         break;
       case 'chat':
         showChat(msg.id, cleanChat(msg.m));
+        break;
+      case 'gameset':
+        if (Array.isArray(msg.games)) { S.games = cleanGames(msg.games, S.games); renderGamesPanel(); }
         break;
       case 'sys':
         addChat('', '', cleanChat(msg.m), true);
@@ -1135,6 +1220,7 @@ function renderGamePick() {
     const on = S.games.includes(b.dataset.game);
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.dataset.tick = on ? '✓' : '+';
   }
 }
 for (const b of document.querySelectorAll('#gamePick button')) {
@@ -1152,6 +1238,10 @@ renderGamePick();
 $('btnSolo').addEventListener('click', () => { ac(); ensureName(); startSolo(chosenLevel()); });
 $('btnHost').addEventListener('click', () => { ac(); ensureName(); startHost(chosenLevel()); });
 $('btnView').addEventListener('click', toggleGolfView);
+$('btnGames').addEventListener('click', () => ($('gamesPanel').hidden ? openGamesPanel() : closeGamesPanel()));
+$('gamesClose').addEventListener('click', closeGamesPanel);
+$('gamesSkip').addEventListener('click', () => { closeGamesPanel(); $('btnSkip').disabled = false; $('btnSkip').click(); });
+$('gamesPanel').addEventListener('click', (e) => { if (e.target === $('gamesPanel')) closeGamesPanel(); });
 $('btnCtrl').addEventListener('click', () => {
   const order = ['mouse', 'trackpad', 'touch'];
   setCtrl(order[(order.indexOf(S.ctrl) + 1) % order.length], true);

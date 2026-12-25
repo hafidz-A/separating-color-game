@@ -343,6 +343,7 @@ button.chip:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--card-
 @media (max-width: 560px) {
   #roomChip .mini { display: none; }
   #btnCtrl { display: none; }
+  #btnSkip { display: none; } /* skip lives in the 🎮 panel on small phones */
   .hud-left, .hud-right { gap: 5px; }
   #hud .chip { padding: 6px 9px; }
   body[data-ctrl='touch'] #hud .chip { min-height: 38px; }
@@ -431,6 +432,29 @@ body[data-ctrl='touch'] .emotes button { font-size: 26px; padding: 6px 10px; }
   font-size: 14px; font-weight: 600; box-shadow: 0 2px 0 var(--card-edge);
 }
 #gamePick button.on { background: var(--pink); border-color: var(--pink); color: #fff; box-shadow: 0 2px 0 var(--pink-deep); }
-#gamePick button:not(.on) { text-decoration: line-through; opacity: 0.75; }
+#gamePick button::before { content: attr(data-tick) ' '; font-weight: 700; }
+#gamePick button:not(.on) { border-style: dashed; opacity: 0.8; }
 .field small { font-weight: 400; opacity: 0.85; }
 #btnSkip:disabled { opacity: 0.5; }
+
+/* ---------- in-game game chooser ---------- */
+#gamesPanel { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; background: rgba(40, 20, 70, 0.25); padding: 16px; }
+.games-card { width: min(420px, 100%); }
+.gp-head { display: flex; align-items: center; justify-content: space-between; }
+.gp-head h2 { margin: 0; font-size: 24px; }
+.gp-sub { color: var(--ink-soft); font-size: 14px; line-height: 1.4; margin: 8px 0 14px; }
+.gp-row {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; background: #fff;
+  border: 2px dashed var(--card-edge); margin-bottom: 10px;
+}
+.gp-row.on { border-style: solid; border-color: var(--pink); }
+.gp-row.cur { box-shadow: 0 0 0 3px rgba(255, 127, 191, 0.25); }
+.gp-tick {
+  width: 36px; height: 36px; flex: none; border-radius: 10px; border: 2px solid var(--card-edge); background: #fff;
+  font-size: 20px; font-weight: 700; color: #fff;
+}
+.gp-row.on .gp-tick { background: var(--pink); border-color: var(--pink); }
+.gp-name { flex: 1; font-size: 17px; font-weight: 600; display: flex; flex-direction: column; }
+.gp-name small { font-size: 12px; color: var(--pink-deep); font-weight: 600; }
+.gp-play { flex: none; padding: 9px 14px; font-size: 15px; }
+.gp-skip { width: 100%; margin-top: 4px; }

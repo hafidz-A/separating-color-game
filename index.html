@@ -34,6 +34,7 @@
       <div id="hudSub" class="sub">Level 1</div>
     </div>
     <div class="hud-right">
+      <button id="btnGames" class="chip" title="Pilih / ganti game" hidden>🎮<span class="lbl"> Game</span></button>
       <button id="btnSkip" class="chip" title="Lewati level ini" hidden>⏭️<span class="lbl"> Lewati</span></button>
       <button id="btnCam" class="chip cam-btn" title="Nyalakan kamera (tanpa suara)" hidden>📷</button>
       <button id="btnFull" class="chip" title="Layar penuh" hidden>⛶</button>
@@ -81,7 +82,7 @@
       </div>
       <p class="tagline">Kumpulan game santai buat sendiri, berdua, atau rame-rame. Tiap level game-nya diacak, makin lama makin seru.</p>
       <div class="field">
-        <span>Game yang dimainkan <small>(diacak tiap level, ketuk untuk pilih)</small></span>
+        <span>Game yang dimainkan <small>(✓ = ikut diacak · bisa diganti lagi lewat 🎮 saat main)</small></span>
         <div id="gamePick" class="games" role="group" aria-label="Game yang dimainkan">
           <button type="button" data-game="pill">💊 Pilah Pil</button>
           <button type="button" data-game="puzzle">🧩 Pasang Puzzle</button>
@@ -142,6 +143,18 @@
     <div class="b-hint"></div>
   </div>
 
+  <div id="gamesPanel" hidden>
+    <div class="card games-card" role="dialog" aria-label="Pilih game">
+      <div class="gp-head">
+        <h2>🎮 Pilih game</h2>
+        <button id="gamesClose" class="chip" title="Tutup">✕</button>
+      </div>
+      <p class="gp-sub">Centang ✓ game yang ikut diacak tiap level, atau tekan ▶ untuk langsung main game itu sekarang. Semua pemain di room bisa ganti.</p>
+      <div id="gamesList"></div>
+      <button id="gamesSkip" type="button" class="btn ghost gp-skip">⏭️ Lewati level ini</button>
+    </div>
+  </div>
+
   <div id="clear" hidden>
     <div class="card clear-card">
       <h2 id="clearTitle">Level beres!</h2>
@@ -154,7 +167,7 @@
   <div id="toast" role="status"></div>
 
   <script src="js/vendor/peerjs.min.js"></script>
-  <script src="js/config.js?v=11"></script>
-  <script type="module" src="js/main.js?v=11"></script>
+  <script src="js/config.js?v=12"></script>
+  <script type="module" src="js/main.js?v=12"></script>
 </body>
 </html>
