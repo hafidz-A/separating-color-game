@@ -4,16 +4,18 @@ import pillMode from './modes/pill.js';
 import puzzleMode from './modes/puzzle.js';
 import golfMode from './modes/golf.js';
 import zombieMode, { WEAPONS } from './modes/zombie.js';
+import mowMode from './modes/mow.js';
 import { PuzzleScene } from './scenes/puzzle.js';
 import { GolfScene } from './scenes/golf.js';
 import { ZombieScene } from './scenes/zombie.js';
+import { MowScene } from './scenes/mow.js';
 import { HostNet, ClientNet, makeCode, cleanCode, diagnose } from './net.js';
 import { CamHub } from './cam.js';
 
 const $ = (id) => document.getElementById(id);
 const PLAYER_COLORS = ['#ff6fa3', '#4fd2ff', '#ffcb47', '#86ee8a', '#c08bff', '#ff9a5c', '#5af0d2', '#ff6be0', '#a7b6ff', '#f2f2f2'];
 const EMOTES = ['💗', '🤣', '👏', '🔥', '😴', '🫶'];
-const MODES = { pill: pillMode, puzzle: puzzleMode, golf: golfMode, zombie: zombieMode };
+const MODES = { pill: pillMode, puzzle: puzzleMode, golf: golfMode, zombie: zombieMode, mow: mowMode };
 const MODE_IDS = Object.keys(MODES);
 const MAX_PLAYERS = 10;
 const SNAP_MS = 50;
@@ -29,11 +31,12 @@ const S = {
   world: null,
   myId: 0,
   players: new Map(),
-  input: { x: 0, y: 0, a: -0.6, k: 'sweep', d: false, q: 0, gx: 0, gy: 0 },
+  input: { x: 0, y: 0, a: -0.6, k: 'sweep', d: false, q: 0, gx: 0, gy: 0, jx: 0, jy: 0 },
   gamePref: 'random', // every level picks a game at random from S.games
   games: (() => {
     let g = store.get('games', null) || ['pill', 'puzzle', 'golf', 'zombie'];
     if (!store.get('gamesV2', false)) { if (!g.includes('zombie')) g = [...g, 'zombie']; store.set('gamesV2', true); store.set('games', g); }
+    if (!store.get('gamesV3', false)) { if (!g.includes('mow')) g = [...g, 'mow']; store.set('gamesV3', true); store.set('games', g); }
     return g.filter((x) => MODES[x]);
   })(),
   cross: null, // zombie game: crosshair position on screen
@@ -63,6 +66,7 @@ const renderer = new Renderer($('cv'), $('ov'));
 renderer.registerScene('puzzle', new PuzzleScene());
 renderer.registerScene('golf', new GolfScene());
 renderer.registerScene('zombie', new ZombieScene());
+renderer.registerScene('mow', new MowScene());
 
 const cams = new CamHub({
   peer: () => (S.net ? S.net.peer : null),
@@ -236,7 +240,7 @@ function applyModeUI(w, announce) {
   }
   $('btnView').hidden = !mode.ui.view;
   $('rotL').parentElement.classList.toggle('empty', !mode.ui.tools && $('rotL').hidden && !mode.ui.view);
-  if (announce) { S.input.q = 0; $('btnSkip').disabled = false; renderGamesPanel(); }
+  if (announce) { S.input.q = 0; $('btnSkip').disabled = false; renderGamesPanel(); stick.keys.clear(); stickEnd(); S.golf.overview = false; $('btnView').classList.remove('on'); }
   if (w.mode === 'golf' && announce) {
     S.golf.auto = true;
     S.golf.aim = null;
@@ -1036,6 +1040,56 @@ let manualRotAt = 0;
 let press = null;
 let wheelAcc = 0;
 
+// ---- analog stick (Babat Rumput) ----
+// Put a thumb (or click) anywhere: the stick appears there; drag to drive.
+// The stick in the corner works too, and so do WASD / arrow keys.
+const stick = { id: null, cx: 0, cy: 0, kx: 0, ky: 0, keys: new Set() };
+const STICK_R = 56;
+function stickStart(e) {
+  stick.id = e.pointerId;
+  stick.cx = e.clientX; stick.cy = e.clientY;
+  const el = $('stick');
+  el.classList.add('active');
+  el.style.left = `${e.clientX}px`; el.style.top = `${e.clientY}px`;
+  stickMove(e);
+}
+function stickMove(e) {
+  if (e.pointerId !== stick.id) return;
+  let dx = e.clientX - stick.cx, dy = e.clientY - stick.cy;
+  const l = Math.hypot(dx, dy);
+  if (l > STICK_R) { dx *= STICK_R / l; dy *= STICK_R / l; }
+  stick.kx = dx / STICK_R; stick.ky = dy / STICK_R;
+  $('stickKnob').style.transform = `translate(${dx}px, ${dy}px)`;
+  applyStick();
+}
+function stickEnd(e) {
+  if (e && e.pointerId !== stick.id) return;
+  stick.id = null; stick.kx = 0; stick.ky = 0;
+  const el = $('stick');
+  el.classList.remove('active');
+  el.style.left = ''; el.style.top = '';
+  $('stickKnob').style.transform = '';
+  applyStick();
+}
+function applyStick() {
+  let x = stick.kx, y = stick.ky;
+  const k = stick.keys;
+  if (k.size) {
+    x = (k.has('right') ? 1 : 0) - (k.has('left') ? 1 : 0);
+    y = (k.has('down') ? 1 : 0) - (k.has('up') ? 1 : 0);
+  }
+  // A small dead zone so a resting thumb does not creep.
+  if (Math.hypot(x, y) < 0.12) { x = 0; y = 0; }
+  S.input.jx = Math.round(x * 100);
+  S.input.jy = Math.round(y * 100);
+  S.hasPointer = true;
+}
+const STICK_KEYS = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right' };
+$('stick').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { $('stick').setPointerCapture(e.pointerId); } catch { /* gone */ } stickStart(e); });
+$('stick').addEventListener('pointermove', (e) => stickMove(e));
+$('stick').addEventListener('pointerup', (e) => stickEnd(e));
+$('stick').addEventListener('pointercancel', (e) => stickEnd(e));
+
 // Touch: one finger moves and pushes, a second finger twists the spatula.
 const touches = new Map();
 let twistAngle = null;
@@ -1047,6 +1101,7 @@ function twist() {
 
 cv.addEventListener('pointermove', (e) => {
   pointerType = e.pointerType;
+  if (curGame() === 'mow') { stickMove(e); return; }
   if (touches.has(e.pointerId)) {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touches.size >= 2 && twistAngle != null) {
@@ -1079,6 +1134,11 @@ cv.addEventListener('pointerdown', (e) => {
     if (curGame() === 'pill') setTool(S.input.k === 'sweep' ? 'grab' : 'sweep');
     else if (curGame() === 'puzzle') stepRotate(1);
     else if (curGame() === 'golf') toggleGolfView();
+    return;
+  }
+  if (curGame() === 'mow') {
+    if (e.pointerType === 'touch' && S.ctrl !== 'touch') setCtrl('touch', false, true);
+    if (stick.id === null && e.button !== 2) { try { cv.setPointerCapture(e.pointerId); } catch { /* gone */ } stickStart(e); }
     return;
   }
   if (e.pointerType === 'touch' && S.ctrl !== 'touch') setCtrl('touch', false, true);
@@ -1126,6 +1186,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (curGame() === 'golf') { S.golf.aim = { sx: e.clientX, sy: e.clientY }; S.input.gx = 0; S.input.gy = 0; }
 });
 const release = (e) => {
+  if (stick.id !== null && e.pointerId === stick.id) { stickEnd(e); return; }
   const pr = press;
   press = null;
   const moved = pr ? Math.hypot(e.clientX - pr.x, e.clientY - pr.y) : 0;
@@ -1179,6 +1240,7 @@ window.addEventListener('keydown', (e) => {
   }
   const k = e.key.toLowerCase();
   if (k === 'q' || k === 'e') manualRotAt = performance.now();
+  if (curGame() === 'mow' && STICK_KEYS[k]) { e.preventDefault(); stick.keys.add(STICK_KEYS[k]); applyStick(); return; }
   if (k === 'f' && curGame() === 'zombie') { useWeapon(0); return; }
   if (e.key === 'Escape') { S.input.d = false; S.input.gx = 0; S.input.gy = 0; S.golf.aim = null; return; }
   if ((k === 'q' || k === 'e') && curGame() === 'puzzle') { if (!e.repeat) stepRotate(k === 'q' ? -1 : 1); }
@@ -1190,9 +1252,10 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase();
+  if (STICK_KEYS[k] && stick.keys.delete(STICK_KEYS[k])) applyStick();
   if ((k === 'q' && rotDir < 0) || (k === 'e' && rotDir > 0)) rotDir = 0;
 });
-window.addEventListener('blur', () => { rotDir = 0; S.input.d = false; });
+window.addEventListener('blur', () => { rotDir = 0; S.input.d = false; stick.keys.clear(); stickEnd(); });
 
 function holdButton(el, dir) {
   const stop = () => { rotDir = 0; };
@@ -1530,11 +1593,11 @@ function frame(now) {
       while (da < -Math.PI) da += Math.PI * 2;
       t.a += da * k;
     }
-    const key = `${Math.round(S.input.x)}|${Math.round(S.input.y)}|${S.input.a.toFixed(2)}|${S.input.k}|${S.input.d}|${S.input.q}|${S.input.gx}|${S.input.gy}|${S.input.as}`;
+    const key = `${Math.round(S.input.x)}|${Math.round(S.input.y)}|${S.input.a.toFixed(2)}|${S.input.k}|${S.input.d}|${S.input.q}|${S.input.gx}|${S.input.gy}|${S.input.as}|${S.input.jx}|${S.input.jy}`;
     if (S.hasPointer && key !== S.lastInputKey && now - S.lastInputSent > INPUT_MS) {
       S.lastInputKey = key;
       S.lastInputSent = now;
-      S.net.send({ t: 'in', x: Math.round(S.input.x), y: Math.round(S.input.y), a: +S.input.a.toFixed(3), k: S.input.k, d: S.input.d ? 1 : 0, q: S.input.q | 0, gx: S.input.gx | 0, gy: S.input.gy | 0, as: S.input.as ? 1 : 0 });
+      S.net.send({ t: 'in', x: Math.round(S.input.x), y: Math.round(S.input.y), a: +S.input.a.toFixed(3), k: S.input.k, d: S.input.d ? 1 : 0, q: S.input.q | 0, gx: S.input.gx | 0, gy: S.input.gy | 0, as: S.input.as ? 1 : 0, jx: S.input.jx | 0, jy: S.input.jy | 0 });
     }
   }
 
@@ -1565,6 +1628,7 @@ function frame(now) {
   const colors = new Map([...S.players.values()].map((p) => [p.id, p.color]));
   renderer.draw(w, { now, tools, fx: S.fx, emotes: S.emotes, showOwnTag: S.mode !== 'solo', myId: S.myId, colors, golf: S.golf, aim: S.hasPointer ? { x: S.input.x, y: S.input.y } : null });
   renderZombieUI(w, now);
+  $('stick').hidden = !(w && MODES[w.mode].ui.stick && S.phase === 'play');
   requestAnimationFrame(frame);
 }
 

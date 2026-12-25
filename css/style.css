@@ -491,3 +491,21 @@ body[data-game='zombie'] #cv { cursor: none; }
 #crosshair.lock { border-color: #ff3b5c; box-shadow: 0 0 0 3px rgba(255, 59, 92, 0.45), inset 0 0 0 2px rgba(255, 59, 92, 0.5); animation: lockpulse 0.5s ease-in-out infinite alternate; }
 #crosshair.lock::before, #crosshair.lock::after { background: #ff3b5c; }
 @keyframes lockpulse { from { scale: 0.9; } to { scale: 1.12; } }
+
+/* ---------- analog stick (Babat Rumput) ---------- */
+#stick {
+  position: fixed; left: 96px; bottom: 150px; z-index: 6; width: 124px; height: 124px; margin: -62px 0 0 -62px;
+  border-radius: 50%; background: rgba(255, 255, 255, 0.35); border: 3px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 6px 18px rgba(58, 42, 94, 0.2); touch-action: none;
+}
+#stick.active { bottom: auto; background: rgba(255, 255, 255, 0.45); }
+#stickKnob {
+  position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
+  background: var(--pink); border: 3px solid #fff; box-shadow: 0 4px 0 var(--pink-deep), 0 6px 12px rgba(58, 42, 94, 0.25);
+}
+#stick:not(.active) { top: auto; }
+body[data-game='mow'] {
+  background: linear-gradient(180deg, #a8dcff 0%, #d4f1ff 55%, #e5f7d6 100%);
+  background-attachment: fixed;
+}
+body[data-game='mow'] .count { text-shadow: 0 3px 0 #3c9a46, 0 -2px 0 #3c9a46, 2px 0 0 #3c9a46, -2px 0 0 #3c9a46, 0 6px 14px rgba(20, 90, 40, 0.3); }
