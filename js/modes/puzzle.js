@@ -14,7 +14,7 @@ export function makeDef(n, seed) {
   const mx = Math.max(200, PIECE * 2.1), my = Math.max(150, PIECE * 1.55);
   const W = Math.round(picW + mx * 2), H = Math.round(picH + my * 2);
   const fx = Math.round((W - picW) / 2), fy = Math.round((H - picH) / 2);
-  const rot = n >= 5;
+  const rot = false; // pieces always arrive the right way up
 
   // Tabs: +1 bulges toward +x / +y, -1 the other way.
   const hTabs = []; // between row r-1 and r, for r = 1..rows-1
@@ -189,17 +189,17 @@ export default {
   id: 'puzzle',
   name: 'Pasang Puzzle',
   icon: '🧩',
-  ui: { tools: false, rotate: 'step' },
-  hint: 'Tahan & geser kepingan ke bingkai. Putar dulu kalau miring (⟲ ⟳ / Q E / scroll)',
+  ui: { tools: false, rotate: false },
+  hint: 'Geser kepingan ke tempatnya di bingkai',
   hints: {
-    mouse: 'Tahan & geser kepingan ke bingkai · Scroll / klik kanan / Q E = putar kepingan miring',
-    trackpad: 'Klik kepingan = ambil, gerakkan kursor, klik lagi = taruh · 2 jari geser / Q E = putar',
-    touch: 'Geser kepingan dengan jari ke bingkai · Ketuk kepingan = putar',
+    mouse: 'Tahan & geser kepingan ke tempatnya di bingkai',
+    trackpad: 'Klik kepingan = ambil, gerakkan kursor, klik lagi = taruh',
+    touch: 'Geser kepingan dengan jari ke tempatnya di bingkai',
   },
   makeDef,
   create: (def) => new PuzzleWorld(def),
   hud(w) {
     const pr = w.progress();
-    return { count: `${pr.done} / ${pr.total}`, sub: `Puzzle ${w.cols}×${w.rows}${w.rot ? ' · ada yang miring' : ''}` };
+    return { count: `${pr.done} / ${pr.total}`, sub: `Puzzle ${w.cols}×${w.rows}` };
   },
 };

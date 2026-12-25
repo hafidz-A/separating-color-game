@@ -34,7 +34,7 @@
       <div id="hudSub" class="sub">Level 1</div>
     </div>
     <div class="hud-right">
-      <button id="btnReshuffle" class="chip" title="Acak ulang level ini" hidden>↻ Acak ulang</button>
+      <button id="btnSkip" class="chip" title="Lewati level ini" hidden>⏭️<span class="lbl"> Lewati</span></button>
       <button id="btnCam" class="chip cam-btn" title="Nyalakan kamera (tanpa suara)" hidden>📷</button>
       <button id="btnFull" class="chip" title="Layar penuh" hidden>⛶</button>
       <button id="btnCtrl" class="chip" title="Ganti kontrol">🖱️</button>
@@ -80,7 +80,14 @@
         <h1>Main Yuk!</h1>
       </div>
       <p class="tagline">Kumpulan game santai buat sendiri, berdua, atau rame-rame. Tiap level game-nya diacak, makin lama makin seru.</p>
-      <div class="games" aria-hidden="true"><span>💊 Pilah Pil</span><span>🧩 Pasang Puzzle</span><span>⛳ Golf Mini</span></div>
+      <div class="field">
+        <span>Game yang dimainkan <small>(diacak tiap level, ketuk untuk pilih)</small></span>
+        <div id="gamePick" class="games" role="group" aria-label="Game yang dimainkan">
+          <button type="button" data-game="pill">💊 Pilah Pil</button>
+          <button type="button" data-game="puzzle">🧩 Pasang Puzzle</button>
+          <button type="button" data-game="golf">⛳ Golf Mini</button>
+        </div>
+      </div>
 
       <label class="field">
         <span>Nama kamu</span>
@@ -118,9 +125,9 @@
         <summary>Cara main</summary>
         <ul>
           <li><b>💊 Pilah Pil</b>: tahan & geser spatula untuk mendorong pil ke wadah warnanya. Spasi / klik kanan = jepit (angkat 6 pil). Scroll / Q E = putar.</li>
-          <li><b>🧩 Pasang Puzzle</b>: tahan & geser kepingan ke bingkai sampai pas. Level tinggi ada kepingan miring: putar dengan ⟲ ⟳, Q / E, scroll, atau 2 jari.</li>
+          <li><b>🧩 Pasang Puzzle</b>: geser kepingan ke tempatnya di bingkai. Makin tinggi level, kepingan makin banyak.</li>
           <li><b>⛳ Golf Mini</b>: kamera di belakang bolamu. Tarik ke belakang seperti ketapel ke arah mana pun, lepas untuk memukul. ⟲ ⟳ / Q E / 2 jari = putar kamera, 🗺️ = lihat seluruh lapangan. Lintasan selalu baru. Awas air!</li>
-          <li>Game-nya <b>diacak tiap level</b>. Tiap pemain punya warna sendiri: spatula, tangan, kepingan yang dipegang, dan bola golf ikut warnamu.</li>
+          <li>Pilih game yang mau dimainkan (1, 2, atau ketiganya); game <b>diacak tiap level</b>. Nggak suka levelnya? Tekan <b>⏭️ Lewati</b>. Tiap pemain punya warna sendiri: spatula, tangan, kepingan yang dipegang, dan bola golf ikut warnamu.</li>
           <li>Buat room, bagikan kodenya, lalu main bareng sampai 10 orang.</li>
         </ul>
       </details>
@@ -147,7 +154,7 @@
   <div id="toast" role="status"></div>
 
   <script src="js/vendor/peerjs.min.js"></script>
-  <script src="js/config.js?v=10"></script>
-  <script type="module" src="js/main.js?v=10"></script>
+  <script src="js/config.js?v=11"></script>
+  <script type="module" src="js/main.js?v=11"></script>
 </body>
 </html>

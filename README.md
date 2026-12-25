@@ -5,10 +5,10 @@ Kumpulan game santai 3D di browser buat dimainkan sendiri, berdua sama pasangan,
 | Game | Cara main | Makin tinggi levelnya… |
 |---|---|---|
 | 💊 **Pilah Pil** | Tahan & geser spatula untuk mendorong pil ke wadah warnanya. Spasi / klik kanan = jepit (angkat 6 pil). Scroll / Q E = putar. | meja makin luas, warna makin banyak, ada palang permen, wadah bergeser, lantai makin licin |
-| 🧩 **Pasang Puzzle** | Tahan & geser kepingan jigsaw ke bingkai sampai pas. | kepingan makin banyak (6 → 48), gambar makin samar, mulai level 5 ada kepingan miring yang harus diputar (⟲ ⟳ / Q E / scroll / 2 jari) |
+| 🧩 **Pasang Puzzle** | Geser kepingan jigsaw ke tempatnya di bingkai (tidak ada kepingan miring). | kepingan makin banyak (6 → 48), gambar makin samar |
 | ⛳ **Golf Mini** | Tahan di mana saja, tarik ke belakang seperti ketapel, lepas untuk memukul. Tiap pemain punya bola sendiri. | lintasan lebih panjang & berbelok, ada bumper, pasir, kolam air, kincir berputar, dan sekat. **Lintasan selalu baru tiap level.** |
 
-Di menu awal pilih **🎲 Acak tiap level** (game berganti tiap level) atau satu game saja.
+Di menu awal pilih game yang mau dimainkan (1, 2, atau ketiganya). Game yang dipilih diacak tiap level. Nggak suka levelnya? Tekan **⏭️ Lewati**: main sendiri / host langsung lewat; di room, tamu menekan ⏭️ dan level dilewati kalau setengah pemain setuju.
 
 ## Foto untuk puzzle
 
@@ -29,7 +29,7 @@ Game memilih otomatis (HP = sentuh, laptop = mouse; kalau terdeteksi scroll halu
 | | 🖱️ Mouse | 💻 Trackpad | 👆 Sentuh |
 |---|---|---|---|
 | 💊 Pilah Pil | Tahan klik + geser, scroll = putar | Klik = spatula turun, gerakkan kursor, klik lagi = angkat. Spatula ikut arah gerak | Geser 1 jari, spatula otomatis menghadap arah gerak |
-| 🧩 Puzzle | Tahan & geser, scroll / klik kanan = putar | Klik = ambil, klik lagi = taruh, 2 jari geser = putar | Geser kepingan, ketuk = putar |
+| 🧩 Puzzle | Tahan & geser | Klik = ambil, klik lagi = taruh | Geser kepingan dengan jari |
 | ⛳ Golf | Tahan, tarik ke belakang, lepas | Klik = bidik, gerakkan kursor, klik lagi = pukul (Esc = batal) | Tarik jari, lepas; ⟲ ⟳ = kamera |
 
 ## Kontrol umum

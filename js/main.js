@@ -28,7 +28,9 @@ const S = {
   myId: 0,
   players: new Map(),
   input: { x: 0, y: 0, a: -0.6, k: 'sweep', d: false, q: 0, gx: 0, gy: 0 },
-  gamePref: 'random', // every level picks a game at random
+  gamePref: 'random', // every level picks a game at random from S.games
+  games: (store.get('games', null) || ['pill', 'puzzle', 'golf']).filter((g) => MODES[g]),
+  skipVotes: new Set(),
   golf: { yaw: 0, overview: false, auto: true, aim: null, lastX: 0, lastY: 0 },
   remoteTools: new Map(), // client-side mirror of other players' hands
   bubbles: new Map(),
@@ -226,7 +228,7 @@ function applyModeUI(w, announce) {
   }
   $('btnView').hidden = !mode.ui.view;
   $('rotL').parentElement.classList.toggle('empty', !mode.ui.tools && $('rotL').hidden && !mode.ui.view);
-  if (announce) S.input.q = 0;
+  if (announce) { S.input.q = 0; $('btnSkip').disabled = false; }
   if (w.mode === 'golf' && announce) {
     S.golf.auto = true;
     S.golf.aim = null;
@@ -263,7 +265,7 @@ function showGame() {
   $('roomChip').hidden = !online;
   $('roomCode').textContent = S.code || '';
   $('chatWrap').hidden = !online;
-  $('btnReshuffle').hidden = S.mode === 'client';
+  $('btnSkip').hidden = false;
   $('btnCam').hidden = !online;
   $('chatLog').textContent = '';
   $('feed').textContent = '';
@@ -323,8 +325,10 @@ function setBusy(b) {
 function pickMode(sameAs) {
   if (sameAs) return sameAs;
   if (S.gamePref !== 'random' && MODES[S.gamePref]) return S.gamePref;
+  const chosen = S.games.length ? S.games : MODE_IDS;
   const last = S.world ? S.world.mode : null;
-  const options = MODE_IDS.filter((m) => m !== last);
+  // Pick among the chosen games, avoiding the same one twice in a row.
+  const options = chosen.length > 1 ? chosen.filter((m) => m !== last) : chosen;
   return options[Math.floor(Math.random() * options.length)];
 }
 
@@ -333,6 +337,7 @@ function hostNewLevel(n, sameMode) {
   const mode = MODES[pickMode(sameMode)];
   S.world = mode.create(mode.makeDef(n, seed));
   S.phase = 'play';
+  S.skipVotes.clear();
   S.fx = [];
   for (const p of S.players.values()) {
     p.lvl = 0;
@@ -384,11 +389,33 @@ function showEvent(ev) {
   }
 }
 
+function sysMsg(m) {
+  addChat('', '', m, true);
+  toast(m, 2600);
+  if (S.net) S.net.broadcast({ t: 'sys', m });
+}
+
+function hostSkip(byName) {
+  if (!S.world || S.phase !== 'play') return;
+  const n = S.world.n;
+  if (S.mode !== 'solo') sysMsg(`⏭️ ${byName || 'Seseorang'} melewati level ${n}`);
+  else toast(`⏭️ Level ${n} dilewati`, 1800);
+  hostNewLevel(n + 1);
+}
+
+function hostSkipVote(p) {
+  if (!S.world || S.phase !== 'play') return;
+  S.skipVotes.add(p.id);
+  const need = Math.max(1, Math.ceil(S.players.size / 2));
+  if (S.skipVotes.size >= need) hostSkip(p.name);
+  else sysMsg(`⏭️ ${p.name} mau lewati level ini (${S.skipVotes.size}/${need}). Tekan ⏭️ kalau setuju.`);
+}
+
 function hostCheckClear() {
   const w = S.world;
   if (S.phase !== 'play' || !w.done) return;
   S.phase = 'clear';
-  const nextHint = S.gamePref === 'random' ? 'permainan acak' : `${MODES[S.gamePref].name}, lebih susah`;
+  const nextHint = S.games.length === 1 ? `${MODES[S.games[0]].name}, lebih susah` : 'permainan acak';
   const info = { t: 'clear', n: w.n, mode: w.mode, nextHint, time: w.time, list: playerList() };
   if (S.net) S.net.broadcast(info);
   showClear(info);
@@ -458,6 +485,8 @@ const hostHandlers = {
       p.lastChat = performance.now();
       S.net.broadcast({ t: 'chat', id: p.id, m }, conn);
       showChat(p.id, m);
+    } else if (msg.t === 'skip') {
+      hostSkipVote(p);
     } else if (msg.t === 'cam') {
       p.cam = !!msg.on;
       S.net.broadcast({ t: 'players', list: playerList() });
@@ -571,6 +600,10 @@ const clientHandlers = {
         break;
       case 'chat':
         showChat(msg.id, cleanChat(msg.m));
+        break;
+      case 'sys':
+        addChat('', '', cleanChat(msg.m), true);
+        toast(cleanChat(msg.m), 2600);
         break;
       case 'full':
         backToLobby('Room sudah penuh (maks 10 orang).');
@@ -1045,10 +1078,18 @@ QUICK.forEach((q) => {
   b.addEventListener('click', () => sendChat(q));
   $('quick').append(b);
 });
-$('btnReshuffle').addEventListener('click', () => {
-  if (S.mode === 'client' || !S.world || S.phase !== 'play') return;
-  hostNewLevel(S.world.n, S.world.mode);
-  toast('Level diacak ulang');
+// Skip a level nobody feels like playing. Solo and the host skip at once;
+// guests ask, and the level is skipped once half the room agrees.
+$('btnSkip').addEventListener('click', () => {
+  if (!S.world || S.phase !== 'play') return;
+  if (S.mode === 'client') {
+    S.net.send({ t: 'skip' });
+    $('btnSkip').disabled = true;
+    toast('Minta lewati level… ⏭️', 1800);
+    return;
+  }
+  const me = S.players.get(S.myId);
+  hostSkip(me ? me.name : '');
 });
 $('btnCopy').addEventListener('click', async () => {
   const link = inviteLink();
@@ -1089,6 +1130,25 @@ function ensureName() {
   if (!$('nameInput').value.trim()) $('nameInput').value = 'Pil' + Math.floor(Math.random() * 900 + 100);
   store.set('name', cleanName($('nameInput').value));
 }
+function renderGamePick() {
+  for (const b of document.querySelectorAll('#gamePick button')) {
+    const on = S.games.includes(b.dataset.game);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+}
+for (const b of document.querySelectorAll('#gamePick button')) {
+  b.addEventListener('click', () => {
+    const g = b.dataset.game;
+    if (S.games.includes(g)) {
+      if (S.games.length === 1) { toast('Pilih minimal 1 game ya', 1800); return; }
+      S.games = S.games.filter((x) => x !== g);
+    } else S.games = MODE_IDS.filter((x) => x === g || S.games.includes(x));
+    store.set('games', S.games);
+    renderGamePick();
+  });
+}
+renderGamePick();
 $('btnSolo').addEventListener('click', () => { ac(); ensureName(); startSolo(chosenLevel()); });
 $('btnHost').addEventListener('click', () => { ac(); ensureName(); startHost(chosenLevel()); });
 $('btnView').addEventListener('click', toggleGolfView);

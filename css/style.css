@@ -342,7 +342,10 @@ button.chip:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--card-
 }
 @media (max-width: 560px) {
   #roomChip .mini { display: none; }
-  #btnReshuffle { display: none; }
+  #btnCtrl { display: none; }
+  .hud-left, .hud-right { gap: 5px; }
+  #hud .chip { padding: 6px 9px; }
+  body[data-ctrl='touch'] #hud .chip { min-height: 38px; }
   #hud { grid-template-columns: auto auto; grid-template-areas: 'l r' 'c c'; row-gap: 4px; }
   .hud-left { grid-area: l; }
   .hud-right { grid-area: r; }
@@ -420,3 +423,14 @@ body[data-ctrl='touch'] .emotes {
 body[data-ctrl='touch'] .emotes.open { display: flex; }
 body[data-ctrl='touch'] .emotes button { font-size: 26px; padding: 6px 10px; }
 @media (min-width: 901px) { body[data-ctrl='touch'] .tools.empty { display: flex; } }
+
+/* ---------- game picker (toggle buttons) ---------- */
+#gamePick { margin: 0; }
+#gamePick button {
+  border: 2px solid var(--card-edge); background: #fff; color: var(--ink-soft); border-radius: 999px; padding: 7px 12px;
+  font-size: 14px; font-weight: 600; box-shadow: 0 2px 0 var(--card-edge);
+}
+#gamePick button.on { background: var(--pink); border-color: var(--pink); color: #fff; box-shadow: 0 2px 0 var(--pink-deep); }
+#gamePick button:not(.on) { text-decoration: line-through; opacity: 0.75; }
+.field small { font-weight: 400; opacity: 0.85; }
+#btnSkip:disabled { opacity: 0.5; }
