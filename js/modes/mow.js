@@ -65,7 +65,7 @@ export function makeDef(n, seed) {
 
   return {
     mode: 'mow', n, seed, W, H, cols, rows, pad: PAD, obs, patio,
-    grass: grass.join(''), regrow: n >= 5 ? Math.min(0.6 + (n - 5) * 0.25, 3) : 0, // cells per second
+    grass: grass.join(''), regrow: 0, // cut grass stays cut
     time: 0, mowers: [],
   };
 }
