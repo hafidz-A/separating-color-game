@@ -14,7 +14,7 @@ function asphaltTexture() {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#6b6f86'; g.fillRect(0, 0, 128, 256);
+  g.fillStyle = '#545a72'; g.fillRect(0, 0, 128, 256);
   g.fillStyle = 'rgba(255,255,255,0.05)';
   for (let k = 0; k < 120; k++) g.fillRect((k * 37) % 128, (k * 71) % 256, 2, 2);
   g.fillStyle = '#fff3b0'; g.fillRect(60, 0, 8, 120);
@@ -43,6 +43,7 @@ export class ZombieScene {
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 0, z0 + len / 2);
     road.receiveShadow = true;
+    g.add(road);
     const walkMat = new THREE.MeshStandardMaterial({ color: '#e9d9c8', roughness: 0.9 });
     const grassMat = new THREE.MeshStandardMaterial({ color: '#86c97a', roughness: 1 });
     for (const s of [-1, 1]) {
@@ -127,6 +128,23 @@ export class ZombieScene {
     const sB = new THREE.Mesh(new THREE.BoxGeometry(26, 10, 14), this.sirenB);
     sB.position.set(15, ROOF + 5, -30);
     car.add(sR, sB);
+    const dc = document.createElement('canvas');
+    dc.width = 256; dc.height = 64;
+    const dg = dc.getContext('2d');
+    dg.fillStyle = '#3b4a9c'; dg.fillRect(0, 0, 256, 64);
+    dg.fillStyle = '#ffffff'; dg.font = 'bold 44px Fredoka, sans-serif'; dg.textAlign = 'center'; dg.textBaseline = 'middle';
+    dg.fillText('POLISI', 128, 34);
+    const decalTex = new THREE.CanvasTexture(dc);
+    decalTex.colorSpace = THREE.SRGBColorSpace;
+    const decal = new THREE.Mesh(new THREE.PlaneGeometry(96, 24), new THREE.MeshStandardMaterial({ map: decalTex, roughness: 0.5 }));
+    decal.rotation.set(-Math.PI / 2, 0, Math.PI);
+    decal.position.set(0, 54.6, -70);
+    car.add(decal);
+    for (const s of [-1, 1]) {
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(7, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff6c9' }));
+      lamp.position.set(s * 42, 38, -96);
+      car.add(lamp);
+    }
     car.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
     car.position.set(0, 0, carZ);
     g.add(car);
@@ -145,7 +163,25 @@ export class ZombieScene {
       eye: new THREE.SphereGeometry(0.22, 8, 6),
       tracer: new THREE.BoxGeometry(1, 1, 1),
       ring: new THREE.TorusGeometry(14, 2, 6, 24).rotateX(Math.PI / 2),
+      copArm: new THREE.CapsuleGeometry(3, 10, 3, 8).rotateX(Math.PI / 2),
+      badge: new THREE.CylinderGeometry(2.6, 2.6, 1.2, 6).rotateX(Math.PI / 2),
+      hair: new THREE.ConeGeometry(0.28, 0.6, 6),
+      sclera: new THREE.SphereGeometry(0.3, 10, 8),
+      mouth: new THREE.BoxGeometry(0.5, 0.12, 0.12),
+      leg: new THREE.CapsuleGeometry(0.26, 0.6, 3, 6),
+      band: new THREE.TorusGeometry(0.98, 0.12, 6, 20).rotateX(Math.PI / 2),
+      shoe: new THREE.CylinderGeometry(0.3, 0.34, 0.35, 8),
+      bit: new THREE.BoxGeometry(1, 1, 0.3),
     };
+    this.whiteMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    this.hairZ = toyMaterial('#3e5c2a', { clearcoat: 0 });
+    this.hairC = toyMaterial('#6b4a33', { clearcoat: 0 });
+    this.bandMat = toyMaterial('#ff4d6d');
+    this.springMat = toyMaterial('#ffd84d');
+    this.badgeMat = toyMaterial('#ffd84d');
+    this.confetti = [];
+    this.confettiPool = [];
+    this.bitMats = ['#ff86c4', '#ffd84d', '#62f0bd', '#5fc4ff', '#c28bff', '#ff9a4d'].map((c) => new THREE.MeshBasicMaterial({ color: c }));
     this.skin = toyMaterial('#ffd9b8');
     this.capMat = toyMaterial('#2f3b7a');
     this.gunMat = toyMaterial('#4a4f66');
@@ -170,8 +206,15 @@ export class ZombieScene {
     const brim = new THREE.Mesh(this.geo.brim, this.capMat);
     brim.position.set(0, 44, 9);
     const gun = new THREE.Mesh(this.geo.gun, this.gunMat);
-    gun.position.set(7, 22, 12);
-    g.add(body, head, cap, brim, gun);
+    gun.position.set(5, 24, 18);
+    const armMat = toyMaterial(color);
+    const armL = new THREE.Mesh(this.geo.copArm, armMat);
+    armL.position.set(-5, 24, 9); armL.rotation.y = 0.35;
+    const armR = new THREE.Mesh(this.geo.copArm, armMat);
+    armR.position.set(8, 24, 9);
+    const badge = new THREE.Mesh(this.geo.badge, this.badgeMat);
+    badge.position.set(-4, 24, 8.6);
+    g.add(body, head, cap, brim, gun, armL, armR, badge);
     g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
     const ring = new THREE.Mesh(this.geo.ring, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 }));
     core.levelGroup.add(g, ring);
@@ -200,15 +243,54 @@ export class ZombieScene {
     armL.scale.setScalar(r * 0.7); armR.scale.setScalar(r * 0.7);
     armL.position.set(-r * 0.55, r * 1.3, -r * 0.6);
     armR.position.set(r * 0.55, r * 1.3, -r * 0.6);
-    const eyeL = new THREE.Mesh(this.geo.eye, this.eyeMat);
-    const eyeR = new THREE.Mesh(this.geo.eye, this.eyeMat);
-    eyeL.scale.setScalar(r * 0.55); eyeR.scale.setScalar(r * 0.55);
-    eyeL.position.set(-r * 0.2, r * 2.05, -r * 0.48);
-    eyeR.position.set(r * 0.2, r * 2.05, -r * 0.48);
-    g.add(body, head, armL, armR, eyeL, eyeR);
+    // Big round cartoon eyes (white with a dark pupil), a little mouth, messy hair.
+    const parts = [body, head, armL, armR];
+    for (const sx of [-1, 1]) {
+      const white = new THREE.Mesh(this.geo.sclera, this.whiteMat);
+      white.scale.setScalar(r * 0.55);
+      white.position.set(sx * r * 0.22, r * 2.05, -r * 0.42);
+      const pupil = new THREE.Mesh(this.geo.eye, this.eyeMat);
+      pupil.scale.setScalar(r * 0.42);
+      pupil.position.set(sx * r * 0.2 + (z.id % 2 ? 0.6 : -0.6), r * 2.02, -r * 0.55);
+      parts.push(white, pupil);
+    }
+    const mouth = new THREE.Mesh(this.geo.mouth, this.eyeMat);
+    mouth.scale.setScalar(r * 0.55);
+    mouth.position.set(0, r * 1.78, -r * 0.5);
+    parts.push(mouth);
+    const hair = [];
+    for (let k = 0; k < 4; k++) {
+      const h = new THREE.Mesh(this.geo.hair, this.hairZ);
+      h.scale.setScalar(r * 0.55);
+      h.position.set((k - 1.5) * r * 0.18, r * 2.45, (k % 2 ? -0.1 : 0.1) * r);
+      h.rotation.z = (k - 1.5) * 0.35;
+      parts.push(h); hair.push(h);
+    }
+    const legs = [];
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(this.geo.leg, shirtMat);
+      leg.scale.setScalar(r * 0.6);
+      leg.position.set(sx * r * 0.28, r * 0.35, 0);
+      parts.push(leg); legs.push(leg);
+    }
+    if (z.kind === 1) { // runner: sporty headband
+      const band = new THREE.Mesh(this.geo.band, this.bandMat);
+      band.scale.setScalar(r * 0.56);
+      band.position.y = r * 2.2;
+      parts.push(band);
+    }
+    if (z.kind === 3) { // jumper: springy shoes
+      for (const leg of legs) {
+        const shoe = new THREE.Mesh(this.geo.shoe, this.springMat);
+        shoe.scale.setScalar(r * 0.6);
+        shoe.position.set(leg.position.x, r * 0.05, 0);
+        parts.push(shoe);
+      }
+    }
+    g.add(...parts);
     g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     core.levelGroup.add(g);
-    m = { g, body, head, armL, armR, skinMat, shirtMat, shirt, r, zcol: new THREE.Color(ZGREEN[z.kind]), ccol: new THREE.Color('#ffd9b8') };
+    m = { g, body, head, armL, armR, legs, hair, skinMat, shirtMat, shirt, r, prev: z.state, zcol: new THREE.Color(ZGREEN[z.kind]), ccol: new THREE.Color('#ffd9b8') };
     this.zmeshes.set(z.id, m);
     return m;
   }
@@ -227,14 +309,26 @@ export class ZombieScene {
     this.tracers.push({ m, life: 0.09 });
   }
 
+  burst(x, y, z, core) {
+    for (let k = 0; k < 14; k++) {
+      const m = this.confettiPool.pop() || new THREE.Mesh(this.geo.bit, this.bitMats[0]);
+      m.material = this.bitMats[k % this.bitMats.length];
+      m.scale.setScalar(5 + Math.random() * 3);
+      m.position.set(x, y, z);
+      core.levelGroup.add(m);
+      const a = Math.random() * Math.PI * 2;
+      this.confetti.push({ m, life: 0.9, v: new THREE.Vector3(Math.cos(a) * 90, 160 + Math.random() * 120, Math.sin(a) * 90) });
+    }
+  }
+
   controlsCamera(world, view, core) {
     core.setFov(52);
     // Portrait screens see less sideways: back the camera off and up.
     const aspect = core.cw / Math.max(1, core.ch);
     const k = Math.min(1.9, Math.max(1, 1.25 / aspect));
     const carZ = this.carZ;
-    core.camera.position.set(0, 200 * k + 40, carZ - 210 * k);
-    core.camera.lookAt(0, 0, carZ + 380);
+    core.camera.position.set(0, 300 * k + 30, carZ - 230 * k);
+    core.camera.lookAt(0, 0, carZ + 560);
     core.camera.updateMatrixWorld();
     return true;
   }
@@ -244,8 +338,8 @@ export class ZombieScene {
     this.lastT = now;
     const W2 = world.W / 2, H2 = world.H / 2;
     const night = Math.min(0.75, (world.n - 1) * 0.07);
-    if (!this.fog) this.fog = new THREE.Fog('#f6b8c8', 900, 2400);
-    this.fog.color.set('#f6b8c8').lerp(new THREE.Color('#2b2350'), night);
+    if (!this.fog) this.fog = new THREE.Fog('#ffd9c9', 1500, 3400);
+    this.fog.color.set('#ffd9c9').lerp(new THREE.Color('#2b2350'), night);
     core.scene.fog = this.fog;
     core.sun.intensity = 2.4 * (1 - night * 0.7);
 
@@ -279,7 +373,7 @@ export class ZombieScene {
       c.g.rotation.y = Math.atan2(ax - sx, ay - CAR_Y);
       c.ring.visible = !t.me;
       c.ring.position.set(ax - W2, 2, ay - H2);
-      anchors.set(p.pid, new THREE.Vector3(sx - W2, ROOF + 52, CAR_Y - H2 + 20));
+      anchors.set(p.pid, new THREE.Vector3(sx - W2, ROOF + 6, CAR_Y - H2 + 20));
       // Muzzle tracers at the weapon's fire rate (visual only; hits come from the host).
       if (p.fire) {
         const wpn = WEAPONS[p.w] || WEAPONS[0];
@@ -324,6 +418,12 @@ export class ZombieScene {
       m.g.position.set(z.rx - W2, y, z.ry - H2);
       m.g.rotation.y = 0; // everyone faces the car; cured townsfolk wave at the police
       m.g.rotation.x = run ? (z.kind === 1 ? -0.35 : -0.12) : 0;
+      if (cured && m.prev !== 2) this.burst(z.rx - W2, m.r * 2, z.ry - H2, core);
+      m.prev = z.state;
+      const stride = run ? Math.sin(t * (z.kind === 1 ? 16 : 10)) * 0.6 : cured ? Math.sin(t * 8) * 0.4 : 0;
+      m.legs[0].rotation.x = stride;
+      m.legs[1].rotation.x = -stride;
+      for (const h of m.hair) h.material = cured ? this.hairC : this.hairZ;
       if (cured) {
         m.skinMat.color.copy(m.ccol);
         m.shirtMat.color.set(m.shirt);
@@ -339,6 +439,16 @@ export class ZombieScene {
         m.armR.rotation.set(-sw, 0, 0);
       }
     }
+    // Confetti
+    for (let i = this.confetti.length - 1; i >= 0; i--) {
+      const c = this.confetti[i];
+      c.life -= dt;
+      c.v.y -= 400 * dt;
+      c.m.position.addScaledVector(c.v, dt);
+      c.m.rotation.x += dt * 8; c.m.rotation.z += dt * 6;
+      if (c.life <= 0) { core.levelGroup.remove(c.m); this.confettiPool.push(c.m); this.confetti.splice(i, 1); }
+    }
+
     for (const [id, m] of this.zmeshes) {
       if (!seen.has(id)) { core.levelGroup.remove(m.g); m.skinMat.dispose(); m.shirtMat.dispose(); this.zmeshes.delete(id); }
     }

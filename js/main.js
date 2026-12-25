@@ -1451,6 +1451,12 @@ function renderZombieUI(w, now) {
   if (!on) return;
   $('crosshair').style.transform = `translate(${S.cross.x}px, ${S.cross.y}px)`;
   $('crosshair').classList.toggle('firing', !!S.input.d);
+  // Turns red when a shot would snap onto a zombie (aim assist range).
+  let lock = false;
+  for (const z of w.zombies.values()) {
+    if (z.state !== 2 && Math.hypot(z.rx - S.input.x, z.ry - S.input.y) < (S.input.as ? 70 : 30)) { lock = true; break; }
+  }
+  $('crosshair').classList.toggle('lock', lock);
   const me = w.players.get(S.myId);
   if (!me) return;
   const left = w.weaponLeft(S.myId);
