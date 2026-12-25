@@ -8,6 +8,7 @@ Kumpulan game santai 3D di browser buat dimainkan sendiri, berdua sama pasangan,
 | 🧩 **Pasang Puzzle** | Geser kepingan jigsaw ke tempatnya di bingkai (tidak ada kepingan miring). | kepingan makin banyak (6 → 48), gambar makin samar |
 | ⛳ **Golf Mini** | Tahan di mana saja, tarik ke belakang seperti ketapel, lepas untuk memukul. Tiap pemain punya bola sendiri. | lintasan lebih panjang & berbelok, ada bumper, pasir, kolam air, kincir berputar, dan sekat. **Lintasan selalu baru tiap level.** |
 | 🧟 **Kabur dari Zombi** | Kalian di atap mobil polisi yang kabur. Tembak zombi yang mengejar pakai peluru penawar supaya jadi warga lagi. Darah mobil dipakai bersama. Zombi kadang menjatuhkan senjata (💦 ⚡ 💣 🌈 ❄️): ketuk ikonnya untuk memakai selama 20 detik. | zombi makin cepat & banyak (pelari, gendut, pelompat), jarak ke markas makin jauh, makin malam |
+| 🌱 **Babat Rumput** | Naik mesin potong rumput mini di halaman belakang (kamera orang ketiga). Analog: taruh jempol / klik di mana saja lalu geser, atau WASD. Rumput yang dilewati terpotong; potong 90% halaman bareng. Lewati ⚡ = ngebut 5 detik. Tabrak kurcaci 🎁 = dapat 🐄 yang bantu memotong 20 detik (setengah kecepatan mesin). | halaman makin luas, makin banyak pohon & kurcaci, kebun bunga, kolam, rumput super tebal yang harus dilewati 2 kali |
 
 Pilih game yang mau dimainkan (1, 2, atau ketiganya) di menu awal, atau kapan saja lewat tombol **🎮** saat main: centang ✓ game yang ikut diacak, atau tekan **▶ Main** untuk langsung pindah ke game itu. Semua pemain di room bisa mengganti. Game yang dipilih diacak tiap level. Nggak suka levelnya? Tekan **⏭️ Lewati**: main sendiri / host langsung lewat; di room, tamu menekan ⏭️ dan level dilewati kalau setengah pemain setuju.
 
@@ -33,6 +34,7 @@ Game memilih otomatis (HP = sentuh, laptop = mouse; kalau terdeteksi scroll halu
 | 🧩 Puzzle | Tahan & geser | Klik = ambil, klik lagi = taruh | Geser kepingan dengan jari |
 | ⛳ Golf | Tahan, tarik ke belakang, lepas | Klik = bidik, gerakkan kursor, klik lagi = pukul (Esc = batal) | Tarik jari, lepas; ⟲ ⟳ = kamera |
 | 🧟 Zombi | Arahkan mouse, tahan klik = tembak, F / ikon = pakai senjata | Gerakkan kursor, klik = tembak terus / berhenti | Geser jari di mana saja seperti trackpad: crosshair bergerak & otomatis menembak (merah = terkunci ke zombi) |
+| 🌱 Rumput | WASD / panah, atau klik-tahan lalu geser (analog), F = sapi | WASD / panah, atau klik-tahan lalu geser | Taruh jempol di mana saja lalu geser (analog muncul di situ), ketuk 🐄 = sapi |
 
 ## Kontrol umum
 
@@ -100,8 +102,8 @@ Cuma file statis, tidak perlu build dan tidak perlu server game sendiri.
 
 ## Teknis
 
-- `js/modes/`: aturan tiap game (`pill.js`, `puzzle.js`, `golf.js`, `zombie.js`): pembuat level, fisika, dan data yang dikirim ke pemain lain
-- `js/scenes/`: tampilan 3D puzzle, golf, dan zombi; Pilah Pil ada di `js/render3d.js`
+- `js/modes/`: aturan tiap game (`pill.js`, `puzzle.js`, `golf.js`, `zombie.js`, `mow.js`): pembuat level, fisika, dan data yang dikirim ke pemain lain
+- `js/scenes/`: tampilan 3D puzzle, golf, zombi, dan rumput; Pilah Pil ada di `js/render3d.js`
 - `js/levels.js`, `js/sim.js`: level & fisika Pilah Pil
 - `js/render3d.js`: tampilan 3D pakai [three.js](https://threejs.org) (MIT, di-vendor di `js/vendor/`): pil kapsul & tablet glossy, wadah, palang permen, spatula dengan hiasan (hati, bintang, bunga, awan, permata) per pemain
 - `js/cam.js`: kamera opsional (video saja) antar pemain lewat WebRTC
