@@ -1,0 +1,347 @@
+// 3D view for "Kabur dari Zombi": a police car speeding down an endless
+// dusk road, chibi police on its roof, cute zombies running after it.
+import * as THREE from '../vendor/three.module.min.js';
+import { toyMaterial } from '../render3d.js';
+import { CAR_Y, ROAD_W, KINDS, WEAPONS } from '../modes/zombie.js';
+
+const ROOF = 88;
+const ZGREEN = ['#8fd46c', '#6fcfa6', '#a3b85c', '#b4e04a'];
+const CITIZEN = ['#ff9ec7', '#ffd36b', '#8fc8ff', '#c7a6ff', '#ffb38a', '#9be7c4'];
+const SPAN = 2600; // length of the road strip
+const GROUND_SPEED = 230; // road scroll speed (sim units per second), matches cured zombies
+
+function asphaltTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#6b6f86'; g.fillRect(0, 0, 128, 256);
+  g.fillStyle = 'rgba(255,255,255,0.05)';
+  for (let k = 0; k < 120; k++) g.fillRect((k * 37) % 128, (k * 71) % 256, 2, 2);
+  g.fillStyle = '#fff3b0'; g.fillRect(60, 0, 8, 120);
+  g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillRect(4, 0, 5, 256); g.fillRect(119, 0, 5, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+export class ZombieScene {
+  build(world, core) {
+    const g = core.levelGroup;
+    this.world = world;
+    this.fog = null;
+    const carZ = CAR_Y - world.H / 2;
+    this.carZ = carZ;
+    const z0 = carZ - 500, len = SPAN;
+    this.z0 = z0;
+
+    // Road, sidewalks and grass
+    this.roadTex = asphaltTexture();
+    this.roadTex.repeat.set(1, len / 260);
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, len), new THREE.MeshStandardMaterial({ map: this.roadTex, roughness: 0.95 }));
+    road.rotation.x = -Math.PI / 2;
+    road.position.set(0, 0, z0 + len / 2);
+    road.receiveShadow = true;
+    const walkMat = new THREE.MeshStandardMaterial({ color: '#e9d9c8', roughness: 0.9 });
+    const grassMat = new THREE.MeshStandardMaterial({ color: '#86c97a', roughness: 1 });
+    for (const s of [-1, 1]) {
+      const walk = new THREE.Mesh(new THREE.BoxGeometry(70, 6, len), walkMat);
+      walk.position.set(s * (ROAD_W / 2 + 35), 1, z0 + len / 2);
+      walk.receiveShadow = true;
+      const grass = new THREE.Mesh(new THREE.PlaneGeometry(1600, len), grassMat);
+      grass.rotation.x = -Math.PI / 2;
+      grass.position.set(s * (ROAD_W / 2 + 70 + 800), -0.5, z0 + len / 2);
+      grass.receiveShadow = true;
+      g.add(walk, grass);
+    }
+
+    // Roadside props that loop past (trees, lamps, houses)
+    this.props = [];
+    const trunk = toyMaterial('#a97c50', { clearcoat: 0 });
+    const leafMats = ['#6fcf7f', '#8fdc6f', '#ffb3c8'].map((c) => toyMaterial(c, { clearcoat: 0.2 }));
+    const houseCols = ['#ffd6e0', '#d6ecff', '#fff1c2', '#e3d6ff', '#d4f5e2'];
+    const lampGlow = new THREE.MeshBasicMaterial({ color: '#fff2b3' });
+    const lampPole = toyMaterial('#5b5f7a');
+    const roofMat = toyMaterial('#ff8f8f');
+    for (let i = 0; i < 26; i++) {
+      const side = i % 2 ? 1 : -1;
+      const kind = i % 3;
+      const grp = new THREE.Group();
+      if (kind === 0) {
+        const t = new THREE.Mesh(new THREE.CylinderGeometry(6, 8, 40, 8), trunk);
+        t.position.y = 20;
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(30, 14, 10), leafMats[i % 3]);
+        leaf.position.y = 62;
+        grp.add(t, leaf);
+        grp.position.x = side * (ROAD_W / 2 + 120 + (i * 37) % 60);
+      } else if (kind === 1) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 110, 8), lampPole);
+        pole.position.y = 55;
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(40, 4, 4), lampPole);
+        arm.position.set(-side * 18, 108, 0);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(8, 10, 8), lampGlow);
+        bulb.position.set(-side * 36, 102, 0);
+        grp.add(pole, arm, bulb);
+        grp.position.x = side * (ROAD_W / 2 + 60);
+      } else {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(150, 90, 130), toyMaterial(houseCols[i % houseCols.length], { clearcoat: 0.1 }));
+        body.position.y = 45;
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(110, 60, 4), roofMat);
+        roof.position.y = 120; roof.rotation.y = Math.PI / 4;
+        const win = new THREE.Mesh(new THREE.BoxGeometry(2, 30, 34), lampGlow);
+        win.position.set(-side * 76, 50, 0);
+        grp.add(body, roof, win);
+        grp.position.x = side * (ROAD_W / 2 + 260 + (i * 53) % 80);
+      }
+      grp.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+      grp.userData.base = (i / 26) * len;
+      g.add(grp);
+      this.props.push(grp);
+    }
+
+    // Police car
+    const car = new THREE.Group();
+    const white = toyMaterial('#ffffff');
+    const navy = toyMaterial('#3b4a9c');
+    const glass = toyMaterial('#9fd8ff', { roughness: 0.1 });
+    const tyre = toyMaterial('#2c2c3a', { clearcoat: 0.2 });
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(120, 40, 190), white);
+    chassis.position.y = 34;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(122, 12, 192), navy);
+    stripe.position.y = 30;
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(104, 34, 100), white);
+    cabin.position.set(0, 71, 8);
+    const windscreen = new THREE.Mesh(new THREE.BoxGeometry(96, 24, 4), glass);
+    windscreen.position.set(0, 72, -43);
+    car.add(chassis, stripe, cabin, windscreen);
+    for (const [x, z] of [[-58, -60], [58, -60], [-58, 62], [58, 62]]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(17, 17, 14, 16).rotateZ(Math.PI / 2), tyre);
+      w.position.set(x, 17, z);
+      car.add(w);
+    }
+    this.sirenR = new THREE.MeshStandardMaterial({ color: '#ff3b5c', emissive: '#ff3b5c', emissiveIntensity: 1 });
+    this.sirenB = new THREE.MeshStandardMaterial({ color: '#3b8bff', emissive: '#3b8bff', emissiveIntensity: 1 });
+    const sR = new THREE.Mesh(new THREE.BoxGeometry(26, 10, 14), this.sirenR);
+    sR.position.set(-15, ROOF + 5, -30);
+    const sB = new THREE.Mesh(new THREE.BoxGeometry(26, 10, 14), this.sirenB);
+    sB.position.set(15, ROOF + 5, -30);
+    car.add(sR, sB);
+    car.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    car.position.set(0, 0, carZ);
+    g.add(car);
+    this.car = car;
+
+    // Shared geometry for the cast
+    this.geo = {
+      body: new THREE.CapsuleGeometry(9, 14, 4, 10),
+      head: new THREE.SphereGeometry(9, 14, 10),
+      cap: new THREE.CylinderGeometry(9.5, 9.5, 5, 14),
+      brim: new THREE.BoxGeometry(12, 1.5, 8),
+      gun: new THREE.BoxGeometry(4, 4, 16),
+      zbody: new THREE.CapsuleGeometry(1, 1.2, 4, 10),
+      zhead: new THREE.SphereGeometry(1, 14, 10),
+      arm: new THREE.CapsuleGeometry(0.28, 1.2, 3, 6).rotateX(Math.PI / 2),
+      eye: new THREE.SphereGeometry(0.22, 8, 6),
+      tracer: new THREE.BoxGeometry(1, 1, 1),
+      ring: new THREE.TorusGeometry(14, 2, 6, 24).rotateX(Math.PI / 2),
+    };
+    this.skin = toyMaterial('#ffd9b8');
+    this.capMat = toyMaterial('#2f3b7a');
+    this.gunMat = toyMaterial('#4a4f66');
+    this.eyeMat = new THREE.MeshBasicMaterial({ color: '#2a2433' });
+    this.cops = new Map();
+    this.zmeshes = new Map();
+    this.tracers = [];
+    this.tracerPool = [];
+    this.lastShot = new Map();
+  }
+
+  cop(pid, color, core) {
+    let c = this.cops.get(pid);
+    if (c && c.color === color) return c;
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(this.geo.body, toyMaterial(color));
+    body.position.y = 17;
+    const head = new THREE.Mesh(this.geo.head, this.skin);
+    head.position.y = 39;
+    const cap = new THREE.Mesh(this.geo.cap, this.capMat);
+    cap.position.y = 46;
+    const brim = new THREE.Mesh(this.geo.brim, this.capMat);
+    brim.position.set(0, 44, 9);
+    const gun = new THREE.Mesh(this.geo.gun, this.gunMat);
+    gun.position.set(7, 22, 12);
+    g.add(body, head, cap, brim, gun);
+    g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    const ring = new THREE.Mesh(this.geo.ring, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 }));
+    core.levelGroup.add(g, ring);
+    c = { color, g, ring };
+    this.cops.set(pid, c);
+    return c;
+  }
+
+  zombie(z, core) {
+    let m = this.zmeshes.get(z.id);
+    if (m) return m;
+    const K = KINDS[z.kind];
+    const g = new THREE.Group();
+    const skinMat = toyMaterial(ZGREEN[z.kind]);
+    const shirt = CITIZEN[z.id % CITIZEN.length];
+    const shirtMat = toyMaterial(z.kind === 2 ? '#7d8a4c' : '#5c6f8c');
+    const r = K.r;
+    const body = new THREE.Mesh(this.geo.zbody, shirtMat);
+    body.scale.set(r * 0.62 * (z.kind === 2 ? 1.35 : 1), r * 0.62, r * 0.62);
+    body.position.y = r * 0.95;
+    const head = new THREE.Mesh(this.geo.zhead, skinMat);
+    head.scale.setScalar(r * 0.55);
+    head.position.y = r * 1.95;
+    const armL = new THREE.Mesh(this.geo.arm, skinMat);
+    const armR = new THREE.Mesh(this.geo.arm, skinMat);
+    armL.scale.setScalar(r * 0.7); armR.scale.setScalar(r * 0.7);
+    armL.position.set(-r * 0.55, r * 1.3, -r * 0.6);
+    armR.position.set(r * 0.55, r * 1.3, -r * 0.6);
+    const eyeL = new THREE.Mesh(this.geo.eye, this.eyeMat);
+    const eyeR = new THREE.Mesh(this.geo.eye, this.eyeMat);
+    eyeL.scale.setScalar(r * 0.55); eyeR.scale.setScalar(r * 0.55);
+    eyeL.position.set(-r * 0.2, r * 2.05, -r * 0.48);
+    eyeR.position.set(r * 0.2, r * 2.05, -r * 0.48);
+    g.add(body, head, armL, armR, eyeL, eyeR);
+    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    core.levelGroup.add(g);
+    m = { g, body, head, armL, armR, skinMat, shirtMat, shirt, r, zcol: new THREE.Color(ZGREEN[z.kind]), ccol: new THREE.Color('#ffd9b8') };
+    this.zmeshes.set(z.id, m);
+    return m;
+  }
+
+  tracer(x0, y0, x1, y1, color, thick, core) {
+    const m = this.tracerPool.pop() || new THREE.Mesh(this.geo.tracer, new THREE.MeshBasicMaterial({ transparent: true }));
+    const W2 = this.world.W / 2, H2 = this.world.H / 2;
+    const ax = x0 - W2, az = y0 - H2, bx = x1 - W2, bz = y1 - H2;
+    const len = Math.hypot(bx - ax, bz - az);
+    m.material.color.set(color);
+    m.material.opacity = 1;
+    m.position.set((ax + bx) / 2, ROOF + 18, (az + bz) / 2);
+    m.rotation.set(0, -Math.atan2(bz - az, bx - ax), 0);
+    m.scale.set(len, thick, thick);
+    core.levelGroup.add(m);
+    this.tracers.push({ m, life: 0.09 });
+  }
+
+  controlsCamera(world, view, core) {
+    core.setFov(52);
+    // Portrait screens see less sideways: back the camera off and up.
+    const aspect = core.cw / Math.max(1, core.ch);
+    const k = Math.min(1.9, Math.max(1, 1.25 / aspect));
+    const carZ = this.carZ;
+    core.camera.position.set(0, 200 * k + 40, carZ - 210 * k);
+    core.camera.lookAt(0, 0, carZ + 380);
+    core.camera.updateMatrixWorld();
+    return true;
+  }
+
+  update(world, view, core, now) {
+    const dt = Math.min(0.05, (now - (this.lastT || now)) / 1000);
+    this.lastT = now;
+    const W2 = world.W / 2, H2 = world.H / 2;
+    const night = Math.min(0.75, (world.n - 1) * 0.07);
+    if (!this.fog) this.fog = new THREE.Fog('#f6b8c8', 900, 2400);
+    this.fog.color.set('#f6b8c8').lerp(new THREE.Color('#2b2350'), night);
+    core.scene.fog = this.fog;
+    core.sun.intensity = 2.4 * (1 - night * 0.7);
+
+    // Road and props scroll with the distance driven.
+    const scroll = world.dist * (GROUND_SPEED / world.carSpeed);
+    this.roadTex.offset.y = (scroll / 260) % 1;
+    for (const p of this.props) {
+      const z = ((p.userData.base - scroll) % SPAN + SPAN) % SPAN;
+      p.position.z = this.z0 + z;
+    }
+    // Siren lights flash; the car bounces a little.
+    const blink = Math.floor(now / 220) % 2;
+    this.sirenR.emissiveIntensity = blink ? 1.4 : 0.2;
+    this.sirenB.emissiveIntensity = blink ? 0.2 : 1.4;
+    this.car.position.y = Math.abs(Math.sin(now / 120)) * 1.5;
+    this.car.rotation.z = world.clinging ? Math.sin(now / 60) * 0.02 : 0;
+
+    // Police on the roof, facing where they aim.
+    const colors = new Map(view.tools.map((t) => [t.pid, t]));
+    const anchors = new Map();
+    const seenCop = new Set();
+    for (const p of world.players.values()) {
+      const t = colors.get(p.pid);
+      if (!t) continue;
+      const c = this.cop(p.pid, t.color, core);
+      seenCop.add(p.pid);
+      const sx = world.slotX(p.pid);
+      const ax = t.me && view.aim ? view.aim.x : p.ax;
+      const ay = t.me && view.aim ? view.aim.y : p.ay;
+      c.g.position.set(sx - W2, ROOF + this.car.position.y, CAR_Y - H2 + 20);
+      c.g.rotation.y = Math.atan2(ax - sx, ay - CAR_Y);
+      c.ring.visible = !t.me;
+      c.ring.position.set(ax - W2, 2, ay - H2);
+      anchors.set(p.pid, new THREE.Vector3(sx - W2, ROOF + 52, CAR_Y - H2 + 20));
+      // Muzzle tracers at the weapon's fire rate (visual only; hits come from the host).
+      if (p.fire) {
+        const wpn = WEAPONS[p.w] || WEAPONS[0];
+        const last = this.lastShot.get(p.pid) || 0;
+        if (now - last > 1000 / wpn.rate) {
+          this.lastShot.set(p.pid, now);
+          const base = Math.atan2(ay - CAR_Y, ax - sx);
+          const L = Math.min(1500, Math.hypot(ax - sx, ay - CAR_Y) + 40);
+          if (p.w === 1) {
+            for (let k = -2; k <= 2; k++) { const a = base + k * 0.11; this.tracer(sx, CAR_Y + 10, sx + Math.cos(a) * L, CAR_Y + Math.sin(a) * L, wpn.color, 3, core); }
+          } else if (p.w === 4) {
+            const hue = new THREE.Color().setHSL((now / 600) % 1, 0.8, 0.65);
+            this.tracer(sx, CAR_Y + 10, sx + Math.cos(base) * 1500, CAR_Y + Math.sin(base) * 1500, hue, 7, core);
+          } else {
+            this.tracer(sx, CAR_Y + 10, sx + Math.cos(base) * L, CAR_Y + Math.sin(base) * L, wpn.color, p.w === 3 ? 6 : 3, core);
+          }
+        }
+      }
+    }
+    for (const [pid, c] of this.cops) if (!seenCop.has(pid)) { c.g.visible = false; c.ring.visible = false; } else c.g.visible = true;
+
+    for (let i = this.tracers.length - 1; i >= 0; i--) {
+      const tr = this.tracers[i];
+      tr.life -= dt;
+      tr.m.material.opacity = Math.max(0, tr.life / 0.09);
+      if (tr.life <= 0) { core.levelGroup.remove(tr.m); this.tracerPool.push(tr.m); this.tracers.splice(i, 1); }
+    }
+
+    // Zombies (green, arms out) → townsfolk (pastel, arms up, waving).
+    const seen = new Set();
+    for (const z of world.zombies.values()) {
+      const m = this.zombie(z, core);
+      seen.add(z.id);
+      const cured = z.state === 2;
+      const frozen = z.state === 3;
+      const run = z.state === 0 || z.state === 4;
+      const t = now / 1000 + z.id;
+      let y = 0;
+      if (run) y = Math.abs(Math.sin(t * (z.kind === 1 ? 16 : 10))) * m.r * 0.25;
+      if (z.state === 4) y += Math.sin(Math.min(1, z.t / 0.6) * Math.PI) * 90;
+      if (z.state === 1) y = ROOF - 30 + Math.sin(t * 12) * 2;
+      m.g.position.set(z.rx - W2, y, z.ry - H2);
+      m.g.rotation.y = 0; // everyone faces the car; cured townsfolk wave at the police
+      m.g.rotation.x = run ? (z.kind === 1 ? -0.35 : -0.12) : 0;
+      if (cured) {
+        m.skinMat.color.copy(m.ccol);
+        m.shirtMat.color.set(m.shirt);
+        const wave = Math.sin(t * 10) * 0.5;
+        m.armL.rotation.set(-1.4, 0, 0.4 + wave);
+        m.armR.rotation.set(-1.4, 0, -0.4 - wave);
+        m.g.position.y = Math.abs(Math.sin(t * 6)) * 6;
+      } else {
+        m.skinMat.color.copy(m.zcol);
+        if (frozen) m.skinMat.color.lerp(new THREE.Color('#bfeaff'), 0.7);
+        const sw = run ? Math.sin(t * 12) * 0.25 : 0;
+        m.armL.rotation.set(sw, 0, 0);
+        m.armR.rotation.set(-sw, 0, 0);
+      }
+    }
+    for (const [id, m] of this.zmeshes) {
+      if (!seen.has(id)) { core.levelGroup.remove(m.g); m.skinMat.dispose(); m.shirtMat.dispose(); this.zmeshes.delete(id); }
+    }
+    return anchors;
+  }
+}

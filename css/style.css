@@ -458,3 +458,33 @@ body[data-ctrl='touch'] .emotes button { font-size: 26px; padding: 6px 10px; }
 .gp-name small { font-size: 12px; color: var(--pink-deep); font-weight: 600; }
 .gp-play { flex: none; padding: 9px 14px; font-size: 15px; }
 .gp-skip { width: 100%; margin-top: 4px; }
+
+/* ---------- zombie game ---------- */
+body[data-game='zombie'] {
+  background: linear-gradient(180deg, #ffb27d 0%, #f6a3b9 45%, #b9a3e8 100%);
+  background-attachment: fixed;
+}
+body[data-game='zombie'] .count { text-shadow: 0 3px 0 #d14d6f, 0 -2px 0 #d14d6f, 2px 0 0 #d14d6f, -2px 0 0 #d14d6f, 0 6px 14px rgba(90, 20, 50, 0.3); }
+body[data-game='zombie'] #cv { cursor: none; }
+#crosshair {
+  position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none; width: 44px; height: 44px; margin: -22px 0 0 -22px;
+  border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgba(209, 77, 111, 0.7), inset 0 0 0 2px rgba(209, 77, 111, 0.5);
+}
+#crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(209, 77, 111, 0.7); }
+#crosshair::before { left: 50%; top: -10px; bottom: -10px; width: 3px; margin-left: -1.5px; }
+#crosshair::after { top: 50%; left: -10px; right: -10px; height: 3px; margin-top: -1.5px; }
+#crosshair.firing { border-color: #ffe066; transform-origin: center; }
+#weapons {
+  position: fixed; right: 12px; bottom: 90px; z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+}
+.wp-active { background: var(--card); border: 2px solid #fff; border-radius: 16px; padding: 6px 12px; font-weight: 600; font-size: 14px; box-shadow: 0 3px 0 var(--card-edge); min-width: 170px; }
+.wp-bar { height: 6px; background: rgba(0, 0, 0, 0.08); border-radius: 3px; margin-top: 5px; overflow: hidden; }
+.wp-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff86c4, #ffd36b); border-radius: 3px; transition: width 0.2s linear; }
+.wp-slots { display: flex; gap: 8px; }
+.wp-slot {
+  width: 58px; height: 58px; border-radius: 18px; border: 3px solid #fff; background: var(--pink); font-size: 30px;
+  box-shadow: 0 4px 0 var(--pink-deep), 0 8px 18px rgba(58, 42, 94, 0.2); touch-action: manipulation;
+}
+.wp-slot:disabled { background: rgba(255, 255, 255, 0.6); color: var(--ink-soft); box-shadow: 0 3px 0 var(--card-edge); font-size: 20px; }
+.wp-slot:not(:disabled) { animation: pop 0.3s ease-out; }
+@media (min-width: 901px) { #weapons { right: 268px; bottom: 20px; } }

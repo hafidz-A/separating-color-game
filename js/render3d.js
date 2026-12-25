@@ -343,6 +343,8 @@ export class Renderer {
   }
 
   clearLevel() {
+    this.scene.fog = null;
+    this.sun.intensity = 2.4;
     disposeTree(this.levelGroup);
     this.levelGroup.clear();
     for (const el of this.trayEls) el.remove();

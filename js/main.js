@@ -3,15 +3,17 @@ import { Renderer } from './render3d.js';
 import pillMode from './modes/pill.js';
 import puzzleMode from './modes/puzzle.js';
 import golfMode from './modes/golf.js';
+import zombieMode, { WEAPONS } from './modes/zombie.js';
 import { PuzzleScene } from './scenes/puzzle.js';
 import { GolfScene } from './scenes/golf.js';
+import { ZombieScene } from './scenes/zombie.js';
 import { HostNet, ClientNet, makeCode, cleanCode, diagnose } from './net.js';
 import { CamHub } from './cam.js';
 
 const $ = (id) => document.getElementById(id);
 const PLAYER_COLORS = ['#ff6fa3', '#4fd2ff', '#ffcb47', '#86ee8a', '#c08bff', '#ff9a5c', '#5af0d2', '#ff6be0', '#a7b6ff', '#f2f2f2'];
 const EMOTES = ['💗', '🤣', '👏', '🔥', '😴', '🫶'];
-const MODES = { pill: pillMode, puzzle: puzzleMode, golf: golfMode };
+const MODES = { pill: pillMode, puzzle: puzzleMode, golf: golfMode, zombie: zombieMode };
 const MODE_IDS = Object.keys(MODES);
 const MAX_PLAYERS = 10;
 const SNAP_MS = 50;
@@ -29,7 +31,12 @@ const S = {
   players: new Map(),
   input: { x: 0, y: 0, a: -0.6, k: 'sweep', d: false, q: 0, gx: 0, gy: 0 },
   gamePref: 'random', // every level picks a game at random from S.games
-  games: (store.get('games', null) || ['pill', 'puzzle', 'golf']).filter((g) => MODES[g]),
+  games: (() => {
+    let g = store.get('games', null) || ['pill', 'puzzle', 'golf', 'zombie'];
+    if (!store.get('gamesV2', false)) { if (!g.includes('zombie')) g = [...g, 'zombie']; store.set('gamesV2', true); store.set('games', g); }
+    return g.filter((x) => MODES[x]);
+  })(),
+  cross: null, // zombie game: crosshair position on screen
   skipVotes: new Set(),
   golf: { yaw: 0, overview: false, auto: true, aim: null, lastX: 0, lastY: 0 },
   remoteTools: new Map(), // client-side mirror of other players' hands
@@ -55,6 +62,7 @@ const S = {
 const renderer = new Renderer($('cv'), $('ov'));
 renderer.registerScene('puzzle', new PuzzleScene());
 renderer.registerScene('golf', new GolfScene());
+renderer.registerScene('zombie', new ZombieScene());
 
 const cams = new CamHub({
   peer: () => (S.net ? S.net.peer : null),
@@ -389,6 +397,16 @@ function showEvent(ev) {
   } else if (ev.k === 'splash') {
     sfx.splash();
     S.fx.push({ x: ev.x, y: ev.y, ring: '#4fc3ff', text: 'Byur! +1', t0: performance.now(), color: '#2f8fd6' });
+  } else if (ev.k === 'drop') {
+    const wp = WEAPONS[ev.w | 0];
+    if (wp && ev.by === S.myId) { sfx.snap(); toast(`Dapat ${wp.icon} ${wp.name}! Ketuk ikonnya untuk pakai`, 2200); }
+  } else if (ev.k === 'weapon') {
+    if (ev.by === S.myId) sfx.hole();
+  } else if (ev.k === 'boom') {
+    S.fx.push({ x: ev.x, y: ev.y, ring: '#ff86c4', text: '💥', t0: performance.now(), color: '#ff5fa2' });
+    sfx.splash();
+  } else if (ev.k === 'bump') {
+    tone(110, 0.12, 'square', 0.04);
   }
 }
 
@@ -490,6 +508,15 @@ function hostSkipVote(p) {
 
 function hostCheckClear() {
   const w = S.world;
+  if (S.phase === 'play' && w.failed) {
+    // Zombie game: the car was overrun. Try the same level again.
+    S.phase = 'fail';
+    const info = { t: 'fail', n: w.n, mode: w.mode };
+    if (S.net) S.net.broadcast(info);
+    showFail(info);
+    S.clearTimer = setTimeout(() => hostNewLevel(w.n, w.mode), 3500);
+    return;
+  }
   if (S.phase !== 'play' || !w.done) return;
   S.phase = 'clear';
   const nextHint = S.games.length === 1 ? `${MODES[S.games[0]].name}, lebih susah` : 'permainan acak';
@@ -509,7 +536,7 @@ function hostSnapshot(now) {
     tl.push([t.pid, Math.round(t.x), Math.round(t.y), +t.a.toFixed(3), t.kind === 'grab' ? 1 : 0, t.down ? 1 : 0]);
   }
   const ev = S.pendingEvents.map((e) => ({
-    k: e.k, by: e.by, x: Math.round(e.x || 0), y: Math.round(e.y || 0), ring: e.ring, pts: e.pts, sfx: e.sfx, c: e.c, ti: e.ti, text: e.text,
+    k: e.k, by: e.by, x: Math.round(e.x || 0), y: Math.round(e.y || 0), ring: e.ring, pts: e.pts, sfx: e.sfx, c: e.c, ti: e.ti, text: e.text, w: e.w,
   }));
   S.net.broadcast({
     t: 's', mode: w.mode, time: +w.time.toFixed(3), tl,
@@ -568,6 +595,8 @@ const hostHandlers = {
       if (Array.isArray(msg.games)) hostSetGames(cleanGames(msg.games, S.games), p.name);
     } else if (msg.t === 'playnow') {
       if (MODES[msg.mode]) hostPlayNow(msg.mode, p.name);
+    } else if (msg.t === 'use') {
+      if (S.world && S.world.use) S.world.use(p.id, msg.slot | 0);
     } else if (msg.t === 'cam') {
       p.cam = !!msg.on;
       S.net.broadcast({ t: 'players', list: playerList() });
@@ -676,6 +705,10 @@ const clientHandlers = {
       case 'clear':
         S.phase = 'clear';
         showClear(msg);
+        break;
+      case 'fail':
+        S.phase = 'fail';
+        showFail(msg);
         break;
       case 'emote':
         spawnEmote(msg.id, msg.e | 0);
@@ -859,6 +892,21 @@ function sendChat(m) {
   showChat(S.myId, m);
 }
 
+function showFail(info) {
+  $('clearTitle').textContent = 'Waduh! Mobilnya kewalahan 🧟';
+  $('clearTime').textContent = 'Zombinya kebanyakan. Ayo coba lagi!';
+  $('clearList').textContent = '';
+  $('clear').hidden = false;
+  sfx.nope();
+  let left = 3;
+  const tick = () => {
+    $('clearNext').textContent = left > 0 ? `Level ${info.n} diulang dalam ${left}…` : 'Menyiapkan mobil…';
+    left--;
+    if (left >= 0 && !$('clear').hidden) setTimeout(tick, 1000);
+  };
+  tick();
+}
+
 function showClear(info) {
   const mode = MODES[info.mode] || MODES.pill;
   const unit = info.mode === 'puzzle' ? 'keping' : info.mode === 'golf' ? 'poin' : 'pil';
@@ -920,7 +968,28 @@ function golfAim(e) {
   S.input.gy = Math.round(wy * len / maxPx * 170);
 }
 
+// Zombie game: the crosshair. Mouse/trackpad: it follows the cursor.
+// Touch: the whole screen works like a laptop trackpad (drag to move it).
+function zombieAim(e, touchMove) {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  if (!S.cross) S.cross = { x: vw / 2, y: vh * 0.42 };
+  if (e.pointerType === 'touch') {
+    if (touchMove && S.lastTouch) {
+      S.cross.x = Math.max(8, Math.min(vw - 8, S.cross.x + (e.clientX - S.lastTouch.x) * 1.6));
+      S.cross.y = Math.max(8, Math.min(vh - 8, S.cross.y + (e.clientY - S.lastTouch.y) * 1.6));
+    }
+    S.lastTouch = { x: e.clientX, y: e.clientY };
+  } else {
+    S.cross.x = e.clientX; S.cross.y = e.clientY;
+  }
+  S.hasPointer = true;
+  const p = renderer.toWorld(S.cross.x, S.cross.y);
+  S.input.x = p.x; S.input.y = p.y;
+  S.input.as = S.ctrl === 'mouse' ? 0 : 1;
+}
+
 function pointerToWorld(e) {
+  if (curGame() === 'zombie') { zombieAim(e, false); return; }
   S.hasPointer = true;
   const offset = e.pointerType === 'touch' ? 46 : 0; // keep the hand visible above the finger
   const p = renderer.toWorld(e.clientX, e.clientY - offset);
@@ -997,6 +1066,7 @@ cv.addEventListener('pointermove', (e) => {
     }
     if (e.pointerId !== primaryId) return;
   }
+  if (curGame() === 'zombie') { zombieAim(e, true); return; }
   pointerToWorld(e);
   if (curGame() === 'golf') golfAim(e);
 });
@@ -1033,6 +1103,14 @@ cv.addEventListener('pointerdown', (e) => {
   try { cv.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
   if (e.pointerType === 'touch') {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (curGame() === 'zombie') {
+      // Virtual trackpad: a new finger only anchors; dragging moves the crosshair.
+      S.lastTouch = { x: e.clientX, y: e.clientY };
+      primaryId = e.pointerId;
+      zombieAim(e, false);
+      S.input.d = true;
+      return;
+    }
     if (touches.size >= 2) {
       // Second finger: rotate instead of pushing / putting.
       S.input.d = false;
@@ -1101,6 +1179,7 @@ window.addEventListener('keydown', (e) => {
   }
   const k = e.key.toLowerCase();
   if (k === 'q' || k === 'e') manualRotAt = performance.now();
+  if (k === 'f' && curGame() === 'zombie') { useWeapon(0); return; }
   if (e.key === 'Escape') { S.input.d = false; S.input.gx = 0; S.input.gy = 0; S.golf.aim = null; return; }
   if ((k === 'q' || k === 'e') && curGame() === 'puzzle') { if (!e.repeat) stepRotate(k === 'q' ? -1 : 1); }
   else if (k === 'q') rotDir = -1;
@@ -1356,6 +1435,51 @@ function toggleGolfView() {
   toast(S.golf.overview ? 'Lihat seluruh lapangan 🗺️' : 'Kamera di belakang bolamu ⛳', 1600);
 }
 
+// ---- zombie game: crosshair + weapon bag ----
+function useWeapon(slot) {
+  const w = S.world;
+  if (!w || w.mode !== 'zombie') return;
+  if (S.mode === 'client') S.net.send({ t: 'use', slot });
+  else w.use(S.myId, slot);
+}
+let weaponKey = '';
+function renderZombieUI(w, now) {
+  const on = !!w && w.mode === 'zombie' && S.phase === 'play';
+  $('weapons').hidden = !on;
+  $('crosshair').hidden = !(on && S.cross && S.hasPointer);
+  if (!on) return;
+  $('crosshair').style.transform = `translate(${S.cross.x}px, ${S.cross.y}px)`;
+  $('crosshair').classList.toggle('firing', !!S.input.d);
+  const me = w.players.get(S.myId);
+  if (!me) return;
+  const left = w.weaponLeft(S.myId);
+  const wp = WEAPONS[me.w] || WEAPONS[0];
+  $('wpActive').textContent = `${wp.icon} ${wp.name}`;
+  $('wpTimer').style.width = me.w ? `${Math.max(0, Math.min(100, left / 20 * 100))}%` : '0%';
+  $('wpTimer').parentElement.hidden = !me.w;
+  const key = me.inv.join(',');
+  if (key !== weaponKey) {
+    weaponKey = key;
+    const box = $('wpSlots');
+    box.textContent = '';
+    for (let i = 0; i < 3; i++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'wp-slot';
+      const wid = me.inv[i];
+      if (wid != null) {
+        b.textContent = WEAPONS[wid].icon;
+        b.title = `${WEAPONS[wid].name} (20 detik)`;
+        b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); useWeapon(i); });
+      } else {
+        b.disabled = true;
+        b.textContent = '·';
+      }
+      box.append(b);
+    }
+  }
+}
+
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -1399,11 +1523,11 @@ function frame(now) {
       while (da < -Math.PI) da += Math.PI * 2;
       t.a += da * k;
     }
-    const key = `${Math.round(S.input.x)}|${Math.round(S.input.y)}|${S.input.a.toFixed(2)}|${S.input.k}|${S.input.d}|${S.input.q}|${S.input.gx}|${S.input.gy}`;
+    const key = `${Math.round(S.input.x)}|${Math.round(S.input.y)}|${S.input.a.toFixed(2)}|${S.input.k}|${S.input.d}|${S.input.q}|${S.input.gx}|${S.input.gy}|${S.input.as}`;
     if (S.hasPointer && key !== S.lastInputKey && now - S.lastInputSent > INPUT_MS) {
       S.lastInputKey = key;
       S.lastInputSent = now;
-      S.net.send({ t: 'in', x: Math.round(S.input.x), y: Math.round(S.input.y), a: +S.input.a.toFixed(3), k: S.input.k, d: S.input.d ? 1 : 0, q: S.input.q | 0, gx: S.input.gx | 0, gy: S.input.gy | 0 });
+      S.net.send({ t: 'in', x: Math.round(S.input.x), y: Math.round(S.input.y), a: +S.input.a.toFixed(3), k: S.input.k, d: S.input.d ? 1 : 0, q: S.input.q | 0, gx: S.input.gx | 0, gy: S.input.gy | 0, as: S.input.as ? 1 : 0 });
     }
   }
 
@@ -1432,7 +1556,8 @@ function frame(now) {
   S.fx = S.fx.filter((f) => now - f.t0 < 900);
   S.emotes = S.emotes.filter((e) => now - e.t0 < 1600);
   const colors = new Map([...S.players.values()].map((p) => [p.id, p.color]));
-  renderer.draw(w, { now, tools, fx: S.fx, emotes: S.emotes, showOwnTag: S.mode !== 'solo', myId: S.myId, colors, golf: S.golf });
+  renderer.draw(w, { now, tools, fx: S.fx, emotes: S.emotes, showOwnTag: S.mode !== 'solo', myId: S.myId, colors, golf: S.golf, aim: S.hasPointer ? { x: S.input.x, y: S.input.y } : null });
+  renderZombieUI(w, now);
   requestAnimationFrame(frame);
 }
 
