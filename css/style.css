@@ -488,13 +488,15 @@ body[data-game='zombie'] #cv { cursor: none; }
 .wp-slot:disabled { background: rgba(255, 255, 255, 0.6); color: var(--ink-soft); box-shadow: 0 3px 0 var(--card-edge); font-size: 20px; }
 .wp-slot:not(:disabled) { animation: pop 0.3s ease-out; }
 @media (min-width: 901px) { #weapons { right: 268px; bottom: 84px; } }
+/* Mowing: arrows under the right thumb, the item bag on the left. */
+body[data-game='mow'] #weapons { left: calc(12px + env(safe-area-inset-left)); right: auto; align-items: flex-start; }
 #crosshair.lock { border-color: #ff3b5c; box-shadow: 0 0 0 3px rgba(255, 59, 92, 0.45), inset 0 0 0 2px rgba(255, 59, 92, 0.5); animation: lockpulse 0.5s ease-in-out infinite alternate; }
 #crosshair.lock::before, #crosshair.lock::after { background: #ff3b5c; }
 @keyframes lockpulse { from { scale: 0.9; } to { scale: 1.12; } }
 
 /* ---------- arrow pad (Babat Rumput) ---------- */
 #dpad {
-  position: fixed; left: 4px; bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 6; width: 204px; height: 204px; padding: 10px; /* the padding catches near misses */
+  position: fixed; right: calc(4px + env(safe-area-inset-right)); bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 6; width: 204px; height: 204px; padding: 10px; /* the padding catches near misses */
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer;
 }
 #dpad i {
@@ -594,11 +596,14 @@ body[data-game='flower'] .count { text-shadow: 0 3px 0 #d9548c, 0 -2px 0 #d9548c
 }
 .shelf-btn:active { translate: 0 2px; }
 @media (max-width: 560px) {
-  #dpad { width: 192px; height: 192px; left: 0; gap: 4px; }
+  #dpad { width: 192px; height: 192px; right: 0; gap: 4px; }
   #dpad i { background: rgba(255, 255, 255, 0.66); }
   #dpad i.on { background: var(--pink); }
-  body[data-game='mow'] #weapons { right: 8px; bottom: 96px; gap: 6px; }
+  body[data-game='mow'] #weapons { left: 8px; bottom: 96px; gap: 6px; }
   body[data-game='mow'] .wp-active { min-width: 0; max-width: 168px; font-size: 12.5px; padding: 5px 9px; }
   body[data-game='mow'] .wp-slots { gap: 5px; }
   body[data-game='mow'] .wp-slot { width: 50px; height: 50px; border-radius: 15px; font-size: 26px; }
 }
+@media (min-width: 901px) { #dpad { right: 262px; } } /* beside the player list */
+@media (min-width: 901px) and (max-width: 1199px) { #dpad { bottom: 128px; } } /* above the emoji row */
+@media (max-width: 359px) { body[data-game='mow'] #weapons { bottom: 284px; } } /* above the arrows */
