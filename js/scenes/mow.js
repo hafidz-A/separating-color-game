@@ -5,6 +5,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { toyMaterial } from '../render3d.js';
 import { CELL, MOWER_R } from '../modes/mow.js';
 import { mulberry32 } from '../levels.js';
+import { classMaterial, makeInstanced, makeModel, usePack } from '../models.js';
 
 const TALL = new THREE.Color('#4fae4a');
 const THICK = new THREE.Color('#2f8a3a');
@@ -46,6 +47,7 @@ export class MowScene {
     this.world = world;
     const X = (x) => x - W / 2, Z = (y) => y - H / 2;
     this.X = X; this.Z = Z;
+    this.hd = usePack('mow', world, core); // Blender models, or the simple shapes below
 
     // Garden ground (mown-stripe lawn) and the outside grass verge
     const tex = lawnTexture();
@@ -63,11 +65,13 @@ export class MowScene {
     // Wooden fence around the lawn
     const wood = toyMaterial('#e8b98a', { clearcoat: 0.1 });
     const postGeo = new THREE.BoxGeometry(6, 34, 6);
+    const posts = [];
     const edges = [[pad, pad, W - pad, pad], [W - pad, pad, W - pad, H - pad], [W - pad, H - pad, pad, H - pad], [pad, H - pad, pad, pad]];
     for (const [ax, ay, bx, by] of edges) {
       const len = Math.hypot(bx - ax, by - ay);
       const n = Math.max(2, Math.round(len / 50));
       for (let i = 0; i <= n; i++) {
+        if (this.hd) { if (i < n) posts.push([X(ax + (bx - ax) * i / n), Z(ay + (by - ay) * i / n)]); continue; }
         const post = new THREE.Mesh(postGeo, wood);
         post.position.set(X(ax + (bx - ax) * i / n), 17, Z(ay + (by - ay) * i / n));
         post.castShadow = true;
@@ -82,22 +86,20 @@ export class MowScene {
       }
     }
 
+    if (this.hd) {
+      const inst = makeInstanced('mow', 'post', posts.length);
+      const m4 = new THREE.Matrix4();
+      posts.forEach(([x, z], i) => { m4.makeTranslation(x, 0, z); for (const m of Object.values(inst.meshes)) m.setMatrixAt(i, m4); });
+      g.add(inst.group);
+    }
+
     // The house behind the patio
     const house = new THREE.Group();
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(420, 150, 120), toyMaterial('#ffe3d1', { clearcoat: 0.1 }));
-    wall.position.y = 75;
-    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 260, 90, 4, 1).rotateY(Math.PI / 4), toyMaterial('#ff8f8f'));
-    roof.scale.set(1.15, 1, 0.55);
-    roof.position.y = 195;
-    const door = new THREE.Mesh(new THREE.BoxGeometry(46, 80, 4), toyMaterial('#b07a52'));
-    door.position.set(0, 40, -61);
-    house.add(wall, roof, door);
-    for (const s of [-1, 1]) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(56, 44, 4), toyMaterial('#9fd8ff', { roughness: 0.1 }));
-      win.position.set(s * 120, 85, -61);
-      house.add(win);
-    }
-    house.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    if (this.hd) {
+      const v = makeModel('mow', 'villa').root;
+      v.rotation.y = Math.PI; // its door opens onto the patio
+      house.add(v);
+    } else this.simpleHouse(house);
     house.position.set(0, 0, Z(H) + 70);
     this.house = house;
     const patio = new THREE.Mesh(new THREE.BoxGeometry(world.patio.w, 3, world.patio.h), toyMaterial('#e6d3c0', { clearcoat: 0 }));
@@ -111,9 +113,13 @@ export class MowScene {
     const trunkMat = toyMaterial('#a97c50', { clearcoat: 0 });
     const flowerCols = ['#ff6f91', '#ffd84d', '#c28bff', '#ff9a4d', '#ffffff'].map((c) => toyMaterial(c));
     this.giftMeshes = new Map();
+    this.ducks = [];
+    this.hdLeaf = [classMaterial('#5fc46a', { roughness: 0.8 }), classMaterial('#ffb3c8', { roughness: 0.8 })];
+    const flowers = [];
     const giftBox = toyMaterial('#ff5d8f');
     const ribbon = toyMaterial('#ffd84d');
     world.obs.forEach((o, i) => {
+      if (this.hd) { g.add(this.gardenThing(o, i, flowers)); return; }
       const grp = new THREE.Group();
       if (o.t === 'tree') {
         const t = new THREE.Mesh(new THREE.CylinderGeometry(o.r * 0.3, o.r * 0.38, 46, 10), trunkMat);
@@ -174,6 +180,18 @@ export class MowScene {
       g.add(grp);
     });
 
+    if (flowers.length) {
+      const inst = makeInstanced('mow', 'flower', flowers.length, { petal: classMaterial('#ffffff', { roughness: 0.7 }) });
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+      const cols5 = ['#ff6f91', '#ffd84d', '#c28bff', '#ff9a4d', '#ffffff'].map((c) => new THREE.Color(c));
+      flowers.forEach(([x, y, z, a, s, c], i) => {
+        m4.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, a), new THREE.Vector3(s, s, s));
+        for (const m of Object.values(inst.meshes)) m.setMatrixAt(i, m4);
+        inst.meshes.petal.setColorAt(i, cols5[c]);
+      });
+      g.add(inst.group);
+    }
+
     // Grass: one tuft per cell, tall / thick / cut shown by height and colour
     const count = cols * rows;
     const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: 0.9 });
@@ -209,6 +227,79 @@ export class MowScene {
     this.camP = null;
   }
 
+  // Fallback shape for when the Blender models can't be loaded.
+  simpleHouse(house) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(420, 150, 120), toyMaterial('#ffe3d1', { clearcoat: 0.1 }));
+    wall.position.y = 75;
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 260, 90, 4, 1).rotateY(Math.PI / 4), toyMaterial('#ff8f8f'));
+    roof.scale.set(1.15, 1, 0.55);
+    roof.position.y = 195;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(46, 80, 4), toyMaterial('#b07a52'));
+    door.position.set(0, 40, -61);
+    house.add(wall, roof, door);
+    for (const s of [-1, 1]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(56, 44, 4), toyMaterial('#9fd8ff', { roughness: 0.1 }));
+      win.position.set(s * 120, 85, -61);
+      house.add(win);
+    }
+    house.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  }
+
+  // One garden thing from the Blender pack. Flowers are gathered in
+  // `flowers` and drawn together afterwards.
+  gardenThing(o, i, flowers) {
+    const { X, Z } = this;
+    const grp = new THREE.Group();
+    grp.position.set(X(o.x), 0, Z(o.y));
+    if (o.t === 'tree') {
+      const t = makeModel('mow', 'tree', { leaf: i % 3 === 0 ? this.hdLeaf[1] : this.hdLeaf[0] }).root;
+      t.scale.setScalar(o.r / 20);
+      t.rotation.y = i * 1.9;
+      grp.add(t);
+    } else if (o.t === 'gnome') {
+      grp.add(makeModel('mow', 'gnome').root);
+      const gift = makeModel('mow', 'gift').root;
+      grp.add(gift);
+      this.giftMeshes.set(i, gift);
+    } else if (o.t === 'bed') {
+      grp.position.set(X(o.x + o.w / 2), 0, Z(o.y + o.h / 2));
+      const wood = toyMaterial('#c98f5f', { clearcoat: 0 });
+      const soil = new THREE.Mesh(new THREE.BoxGeometry(o.w - 8, 2, o.h - 8), toyMaterial('#7a5238', { clearcoat: 0 }));
+      soil.position.y = 8;
+      soil.receiveShadow = true;
+      grp.add(soil);
+      for (const [x, z, w, d] of [[0, -o.h / 2 + 3, o.w, 6], [0, o.h / 2 - 3, o.w, 6], [-o.w / 2 + 3, 0, 6, o.h], [o.w / 2 - 3, 0, 6, o.h]]) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(w, 12, d), wood);
+        b.position.set(x, 6, z);
+        b.castShadow = b.receiveShadow = true;
+        grp.add(b);
+      }
+      const rng = mulberry32(i * 97 + 5);
+      for (let k = 0; k < Math.min(60, Math.round(o.w * o.h / 190)); k++) {
+        flowers.push([grp.position.x + (rng() - 0.5) * (o.w - 20), 8, grp.position.z + (rng() - 0.5) * (o.h - 20), rng() * 6.28, 0.95 + rng() * 0.5, Math.floor(rng() * 5)]);
+      }
+    } else if (o.t === 'pond') {
+      const water = new THREE.Mesh(new THREE.CylinderGeometry(o.r, o.r, 2, 32), new THREE.MeshStandardMaterial({ color: '#5ec8ff', roughness: 0.15, metalness: 0.1 }));
+      water.position.y = 1;
+      water.receiveShadow = true;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(o.r, 5, 8, 32).rotateX(Math.PI / 2), toyMaterial('#d8d2c8', { clearcoat: 0 }));
+      rim.position.y = 3;
+      rim.castShadow = rim.receiveShadow = true;
+      grp.add(water, rim);
+      for (let k = 0; k < 3; k++) {
+        const lily = makeModel('mow', 'lily').root;
+        lily.position.set(Math.cos(k * 2.1) * o.r * 0.68, 2.2, Math.sin(k * 2.1) * o.r * 0.68);
+        lily.rotation.y = k * 2;
+        grp.add(lily);
+      }
+      const duck = makeModel('mow', 'duck').root;
+      duck.scale.setScalar(Math.min(1, o.r / 45));
+      grp.add(duck);
+      this.ducks.push({ duck, r: o.r * 0.32 });
+    }
+    return grp;
+  }
+
   syncGrass(world, all) {
     const { cols, pad } = world;
     let dirty = false;
@@ -236,6 +327,15 @@ export class MowScene {
   mower(pid, color, core) {
     let o = this.mowers.get(pid);
     if (o && o.color === color) return o;
+    if (o) core.levelGroup.remove(o.grp);
+    if (this.hd) {
+      const m = makeModel('mow', 'mower', { tint: classMaterial(color, { roughness: 0.35 }) });
+      for (const k of ['wheel0', 'wheel1']) m.parts[k].rotation.order = 'YXZ';
+      core.levelGroup.add(m.root);
+      o = { color, grp: m.root, parts: m.parts, roll: 0, turn: 0, a: null };
+      this.mowers.set(pid, o);
+      return o;
+    }
     const grp = new THREE.Group();
     const paint = toyMaterial(color);
     const dark = toyMaterial('#3b3f55', { clearcoat: 0.2 });
@@ -275,6 +375,13 @@ export class MowScene {
   cow(c, color, core) {
     let o = this.cows.get(c.id);
     if (o) return o;
+    if (this.hd) {
+      const m = makeModel('mow', 'cow', { tint: classMaterial(color) });
+      core.levelGroup.add(m.root);
+      o = { grp: m.root, head: m.parts.head, legs: [0, 1, 2, 3].map((i) => m.parts[`leg${i}`]), tail: m.parts.tail };
+      this.cows.set(c.id, o);
+      return o;
+    }
     const M = this.cowMats;
     const grp = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(26, 18, 40), M.white);
@@ -326,6 +433,24 @@ export class MowScene {
     return o;
   }
 
+  // Wheels roll and steer, the driver leans into the turn.
+  driveMower(o, m, dt, now) {
+    const P = o.parts;
+    let da = o.a == null ? 0 : m.ra - o.a;
+    da = Math.atan2(Math.sin(da), Math.cos(da));
+    o.a = m.ra;
+    const rate = dt > 0 ? Math.max(-1, Math.min(1, da / dt / 2.6)) : 0;
+    o.turn += (rate - o.turn) * Math.min(1, dt * 10);
+    o.roll = (o.roll + (m.v || 0) * dt) % 1e4;
+    const steer = -o.turn * 0.5 * (m.v < 0 ? -1 : 1);
+    P.wheel0.rotation.set(o.roll / 6, steer, 0);
+    P.wheel1.rotation.set(o.roll / 6, steer, 0);
+    P.wheel2.rotation.x = P.wheel3.rotation.x = o.roll / 8.4;
+    P.driver.rotation.z = o.turn * 0.12;
+    P.head.rotation.set(0, steer * 0.8, o.turn * 0.12);
+    P.head.position.y = 35 + (Math.abs(m.v) > 8 ? Math.sin(now / 45 + m.pid) * 0.35 : Math.sin(now / 600) * 0.3);
+  }
+
   controlsCamera(world, view, core, now) {
     const me = world.mowers.get(view.myId);
     const dt = Math.min(0.1, (now - (this.lastCamT || now)) / 1000);
@@ -353,7 +478,9 @@ export class MowScene {
     this.lastT = now;
     this.syncGrass(world, false);
     // The house would hide the bottom of the lawn in the whole-garden view.
-    this.house.visible = !(view.golf && view.golf.overview);
+    // Close behind a mower on the patio the camera sits inside the house, so
+    // hide it then too (it is behind the camera's back anyway).
+    this.house.visible = !(view.golf && view.golf.overview) && core.camera.position.z < this.house.position.z - 102;
     const colors = new Map(view.tools.map((t) => [t.pid, t]));
     const anchors = new Map();
     const seen = new Set();
@@ -366,6 +493,7 @@ export class MowScene {
       o.grp.position.set(this.X(m.rx), rumble * 0.5, this.Z(m.ry));
       // The mower model faces +z; turn it to its heading.
       o.grp.rotation.y = Math.PI / 2 - m.ra;
+      if (o.parts) this.driveMower(o, m, dt, now);
       anchors.set(m.pid, new THREE.Vector3(this.X(m.rx), 50, this.Z(m.ry)));
       // Grass clippings fly out the side while cutting.
       if (m.cutting && Math.random() < 0.7) {
@@ -414,8 +542,13 @@ export class MowScene {
     // Gifts on gnomes bob and spin until someone collects them.
     for (const [i, gift] of this.giftMeshes) {
       gift.visible = world.gifts.has(i);
-      gift.position.y = 56 + Math.sin(now / 300 + i) * 3;
+      gift.position.y = (this.hd ? 70 : 56) + Math.sin(now / 300 + i) * 3;
       gift.rotation.y = now / 600 + i;
+    }
+    for (const { duck, r } of this.ducks) {
+      const t = now / 2600;
+      duck.position.set(Math.cos(t) * r, 0.4 + Math.sin(now / 500) * 0.6, Math.sin(t) * r);
+      duck.rotation.y = -t;
     }
     // Helper cows walk, swing their legs and nod while munching.
     const seenCow = new Set();
@@ -431,6 +564,10 @@ export class MowScene {
       o.legs[1].rotation.x = -swing; o.legs[2].rotation.x = -swing;
       o.head.rotation.x = c.eating ? 0.5 + Math.sin(t * 10) * 0.25 : 0;
       o.head.position.y = c.eating ? 24 : 30;
+      if (o.tail) {
+        if (c.eating) o.head.rotation.x += 0.35;
+        o.tail.rotation.z = Math.sin(t * 5) * 0.45;
+      }
     }
     for (const [id, o] of this.cows) if (!seenCow.has(id)) { core.levelGroup.remove(o.grp); this.cows.delete(id); }
     for (let i = this.bits.length - 1; i >= 0; i--) {

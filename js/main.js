@@ -9,6 +9,7 @@ import { PuzzleScene } from './scenes/puzzle.js';
 import { GolfScene } from './scenes/golf.js';
 import { ZombieScene } from './scenes/zombie.js';
 import { MowScene } from './scenes/mow.js';
+import { loadPack } from './models.js';
 import { HostNet, ClientNet, makeCode, cleanCode, diagnose } from './net.js';
 import { CamHub } from './cam.js';
 
@@ -67,6 +68,8 @@ renderer.registerScene('puzzle', new PuzzleScene());
 renderer.registerScene('golf', new GolfScene());
 renderer.registerScene('zombie', new ZombieScene());
 renderer.registerScene('mow', new MowScene());
+// Fetch the 3D models early so they are ready before the first level.
+for (const pack of ['zombie', 'mow']) loadPack(pack);
 
 const cams = new CamHub({
   peer: () => (S.net ? S.net.peer : null),

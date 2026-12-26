@@ -104,6 +104,8 @@ Cuma file statis, tidak perlu build dan tidak perlu server game sendiri.
 
 - `js/modes/`: aturan tiap game (`pill.js`, `puzzle.js`, `golf.js`, `zombie.js`, `mow.js`): pembuat level, fisika, dan data yang dikirim ke pemain lain
 - `js/scenes/`: tampilan 3D puzzle, golf, zombi, dan rumput; Pilah Pil ada di `js/render3d.js`
+- `models/*.glb`: model 3D buatan Blender (zombi, polisi, mobil, sapi, mesin rumput, dll.), dimuat lewat `js/models.js`. Kalau gagal dimuat, game memakai bentuk sederhana.
+- `tools/blender/`: skrip pembuat modelnya plus berkas `.blend` yang bisa dibuka di Blender. Bangun ulang dengan `pip install bpy` lalu `python tools/blender/build_models.py`. Skrip ini menimpa `.glb` dan `.blend`, jadi simpan editan manual dengan nama lain. Setelah `.glb` berubah, naikkan `VERSION` di `js/models.js`;
 - `js/levels.js`, `js/sim.js`: level & fisika Pilah Pil
 - `js/render3d.js`: tampilan 3D pakai [three.js](https://threejs.org) (MIT, di-vendor di `js/vendor/`): pil kapsul & tablet glossy, wadah, palang permen, spatula dengan hiasan (hati, bintang, bunga, awan, permata) per pemain
 - `js/cam.js`: kamera opsional (video saja) antar pemain lewat WebRTC
