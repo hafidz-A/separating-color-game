@@ -3,7 +3,9 @@
     pip install bpy
     python tools/blender/build_models.py
 
-Writes models/zombie.glb and models/mow.glb (what the game loads) and an
+    python tools/blender/build_models.py flower     (only that pack)
+
+Writes models/zombie.glb, mow.glb and flower.glb (what the game loads) and an
 editable .blend next to this file for each.
 """
 import math
@@ -15,6 +17,7 @@ from mathutils import Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from kit import Model, build, rot, TAU  # noqa: E402
+import flowers  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 W = '#ffffff'   # recoloured classes stay white here: the game multiplies its colour in
@@ -562,9 +565,12 @@ def duck():
 PACKS = {
     'zombie': lambda: [zombie(0), zombie(1), zombie(2), zombie(3), cop(), *guns(), police_car(), tree('tree'), tree('pine', True), lamp(), house()],
     'mow': lambda: [mower(), cow(), gnome(), gift(), tree('tree'), flower(), post(), lily(), duck(), villa()],
+    'flower': flowers.models,
 }
 
 for pack, make in PACKS.items():
+    if sys.argv[1:] and pack not in sys.argv[1:]:
+        continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     x, total = 0, 0
     for m in make():
@@ -572,7 +578,9 @@ for pack, make in PACKS.items():
         total += n
         print(f'{pack:7} {m.name:9} {n:5} triangles, {len(m.parts)} parts')
         # the grass-level flowers and pads are tiny and many: keep their colours clean
-        build(m, bpy.context.scene.collection, ao=0.3 if m.name in ('flower', 'lily', 'villa', 'house') else 0.42)
+        ao = 0.3 if m.name in ('flower', 'lily', 'villa', 'house', 'window') else 0.42
+        petals = pack == 'flower' and m.name[1:].isdigit()
+        build(m, bpy.context.scene.collection, ao=0.46 if petals else ao, reach=5 if petals else None, angle=179 if petals else 40)
     out = os.path.join(ROOT, 'models', f'{pack}.glb')
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_vertex_color='ACTIVE',
                               export_all_vertex_colors=False, export_texcoords=False, export_animations=False,

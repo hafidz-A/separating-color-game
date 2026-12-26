@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=20">
 </head>
 <body>
   <canvas id="cv" aria-label="Meja permainan"></canvas>
@@ -68,6 +68,9 @@
       <button id="rotL" class="tool icon" title="Putar (Q / scroll)">⟲</button>
       <button id="rotR" class="tool icon" title="Putar (E / scroll)">⟳</button>
       <button id="btnView" class="tool icon" title="Lihat seluruh lapangan" hidden>🗺️</button>
+      <button id="flUndo" class="tool icon" title="Kembalikan bunga terakhir (Backspace)" hidden>↩️</button>
+      <button id="flClear" class="tool icon" title="Ulang dari awal" hidden>🗑️</button>
+      <button id="flGive" class="tool give" title="Serahkan ke pelanggan (Enter)" hidden>💐 Serahkan</button>
       <button id="btnEmote" class="tool icon emote-toggle" title="Emote">😊</button>
     </div>
     <div id="emotes" class="emotes"></div>
@@ -89,6 +92,7 @@
           <button type="button" data-game="golf">⛳ Golf Mini</button>
           <button type="button" data-game="zombie">🧟 Kabur dari Zombi</button>
           <button type="button" data-game="mow">🌱 Babat Rumput</button>
+          <button type="button" data-game="flower">💐 Rangkai Bunga</button>
         </div>
       </div>
 
@@ -132,6 +136,7 @@
           <li><b>⛳ Golf Mini</b>: kamera di belakang bolamu. Tarik ke belakang seperti ketapel ke arah mana pun, lepas untuk memukul. ⟲ ⟳ / Q E / 2 jari = putar kamera, 🗺️ = lihat seluruh lapangan. Lintasan selalu baru. Awas air!</li>
           <li><b>🧟 Kabur dari Zombi</b>: kalian di atap mobil polisi yang kabur. Tembak zombi yang mengejar pakai peluru penawar supaya jadi warga lagi. Zombi kadang menjatuhkan senjata keren: ketuk ikonnya untuk memakai (20 detik). Di HP, geser jari di mana saja seperti trackpad untuk membidik & menembak.</li>
           <li><b>🌱 Babat Rumput</b>: naik mesin potong rumput di halaman belakang. Taruh jempol di mana saja lalu geser (analog): atas = maju, kiri/kanan = belok. Rumput yang dilewati terpotong. Potong 90% halaman bareng-bareng! Di laptop bisa pakai WASD / panah.</li>
+          <li><b>💐 Rangkai Bunga</b>: kalian florist! Lihat kartu pesanan, ketuk bunga di ember sesuai jumlahnya, ketuk kertas (kiri), ketuk pita (kanan), lalu Serahkan. Salah ambil? Ketuk bunganya di buket. Tiap pemain punya buket sendiri dan bisa melayani pelanggan mana saja. Makin cepat makin banyak ⭐. Ada tutorial saat pertama main.</li>
           <li>Pilih game yang mau dimainkan (1, 2, atau ketiganya); game <b>diacak tiap level</b>. Nggak suka levelnya? Tekan <b>⏭️ Lewati</b>. Tiap pemain punya warna sendiri: spatula, tangan, kepingan yang dipegang, dan bola golf ikut warnamu.</li>
           <li>Buat room, bagikan kodenya, lalu main bareng sampai 10 orang.</li>
         </ul>
@@ -147,6 +152,8 @@
     <div class="b-hint"></div>
   </div>
 
+  <div id="order" hidden></div>
+  <div id="coachHand" hidden aria-hidden="true"><span>👆</span></div>
   <div id="crosshair" hidden aria-hidden="true"></div>
   <div id="stick" hidden aria-label="Analog"><div id="stickKnob"></div></div>
   <div id="weapons" hidden>
@@ -178,7 +185,7 @@
   <div id="toast" role="status"></div>
 
   <script src="js/vendor/peerjs.min.js"></script>
-  <script src="js/config.js?v=19"></script>
-  <script type="module" src="js/main.js?v=19"></script>
+  <script src="js/config.js?v=20"></script>
+  <script type="module" src="js/main.js?v=20"></script>
 </body>
 </html>

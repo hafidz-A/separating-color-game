@@ -9,6 +9,7 @@ Kumpulan game santai 3D di browser buat dimainkan sendiri, berdua sama pasangan,
 | ⛳ **Golf Mini** | Tahan di mana saja, tarik ke belakang seperti ketapel, lepas untuk memukul. Tiap pemain punya bola sendiri. | lintasan lebih panjang & berbelok, ada bumper, pasir, kolam air, kincir berputar, dan sekat. **Lintasan selalu baru tiap level.** |
 | 🧟 **Kabur dari Zombi** | Kalian di atap mobil polisi yang kabur. Tembak zombi yang mengejar pakai peluru penawar supaya jadi warga lagi. Darah mobil dipakai bersama. Zombi kadang menjatuhkan senjata (💦 ⚡ 💣 🌈 ❄️): ketuk ikonnya untuk memakai selama 20 detik. | zombi makin cepat & banyak (pelari, gendut, pelompat), jarak ke markas makin jauh, makin malam |
 | 🌱 **Babat Rumput** | Naik mesin potong rumput mini di halaman belakang (kamera orang ketiga). Analog: taruh jempol / klik di mana saja lalu geser, atau WASD. Rumput yang dilewati terpotong; potong 90% halaman bareng. Lewati ⚡ = ngebut 5 detik. Kurcaci jalan-jalan keliling taman; tabrak yang membawa 🎁 = dapat 🐄 yang bantu memotong 20 detik (setengah kecepatan mesin). | halaman makin luas, makin banyak pohon & kurcaci, kebun bunga, kolam, rumput super tebal yang harus dilewati 2 kali |
+| 💐 **Rangkai Bunga** | Kalian florist di toko bunga. Pelanggan datang membawa pesanan: ketuk bunga di ember (24 jenis), ketuk kertas pembungkus, ketuk pita, lalu Serahkan. Tiap pemain merangkai buketnya sendiri dan bisa melayani pelanggan mana saja. Pelanggan tidak pernah marah; makin cepat makin banyak ⭐. Ada tutorial saat pertama main (bisa dilewati, ❓ untuk mengulang). | jenis bunga bertambah dari 12 sampai 24, pesanan makin panjang, ada pesanan "bebas asal warna …", lebih banyak kertas & pita, sampai 5 pelanggan sekaligus |
 
 Pilih game yang mau dimainkan (1, 2, atau ketiganya) di menu awal, atau kapan saja lewat tombol **🎮** saat main: centang ✓ game yang ikut diacak, atau tekan **▶ Main** untuk langsung pindah ke game itu. Semua pemain di room bisa mengganti. Game yang dipilih diacak tiap level. Nggak suka levelnya? Tekan **⏭️ Lewati**: main sendiri / host langsung lewat; di room, tamu menekan ⏭️ dan level dilewati kalau setengah pemain setuju.
 
@@ -103,8 +104,9 @@ Cuma file statis, tidak perlu build dan tidak perlu server game sendiri.
 ## Teknis
 
 - `js/modes/`: aturan tiap game (`pill.js`, `puzzle.js`, `golf.js`, `zombie.js`, `mow.js`): pembuat level, fisika, dan data yang dikirim ke pemain lain
-- `js/scenes/`: tampilan 3D puzzle, golf, zombi (efek senjata di `shots.js`), dan rumput; Pilah Pil ada di `js/render3d.js`
-- `models/*.glb`: model 3D buatan Blender (zombi, polisi, mobil, sapi, mesin rumput, dll.), dimuat lewat `js/models.js`. Kalau gagal dimuat, game memakai bentuk sederhana.
+- `js/scenes/`: tampilan 3D puzzle, golf, zombi (efek senjata di `shots.js`), rumput, dan toko bunga; Pilah Pil ada di `js/render3d.js`
+- `models/*.glb`: model 3D buatan Blender (zombi, polisi, mobil, sapi, mesin rumput, 24 jenis bunga, dll.), dimuat lewat `js/models.js`. Kalau gagal dimuat, game memakai bentuk sederhana.
+- `js/florist.js`: kartu pesanan dan tutorial Rangkai Bunga
 - `tools/blender/`: skrip pembuat modelnya plus berkas `.blend` yang bisa dibuka di Blender. Bangun ulang dengan `pip install bpy` lalu `python tools/blender/build_models.py`. Skrip ini menimpa `.glb` dan `.blend`, jadi simpan editan manual dengan nama lain. Setelah `.glb` berubah, naikkan `VERSION` di `js/models.js`;
 - `js/levels.js`, `js/sim.js`: level & fisika Pilah Pil
 - `js/render3d.js`: tampilan 3D pakai [three.js](https://threejs.org) (MIT, di-vendor di `js/vendor/`): pil kapsul & tablet glossy, wadah, palang permen, spatula dengan hiasan (hati, bintang, bunga, awan, permata) per pemain

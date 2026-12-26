@@ -6,7 +6,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/three-addons/GLTFLoader.js';
 
-const VERSION = 19; // bump together with index.html when the .glb files change
+const VERSION = 20; // bump together with index.html when the .glb files change
 const packs = new Map(); // name -> { models: Map } once loaded
 const pending = new Map();
 
@@ -14,7 +14,13 @@ const shared = {};
 function sharedMaterial(cls) {
   if (!shared[cls]) {
     shared[cls] = cls === 'glow' ? new THREE.MeshBasicMaterial({ vertexColors: true })
-      : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: cls === 'glass' ? 0.12 : 0.55 });
+      : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: cls === 'glass' ? 0.12 : cls === 'sheet' ? 0.7 : 0.55, side: cls === 'sheet' ? THREE.DoubleSide : THREE.FrontSide });
+    // Petals let some light through, so their shaded side stays colourful.
+    if (cls === 'sheet') {
+      shared[cls].onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.2;');
+      };
+    }
   }
   return shared[cls];
 }

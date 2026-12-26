@@ -5,10 +5,13 @@ import puzzleMode from './modes/puzzle.js';
 import golfMode from './modes/golf.js';
 import zombieMode, { WEAPONS } from './modes/zombie.js';
 import mowMode from './modes/mow.js';
+import flowerMode, { ACT } from './modes/flower.js';
 import { PuzzleScene } from './scenes/puzzle.js';
 import { GolfScene } from './scenes/golf.js';
 import { ZombieScene } from './scenes/zombie.js';
 import { MowScene } from './scenes/mow.js';
+import { FlowerScene } from './scenes/flower.js';
+import { makeFlorist } from './florist.js';
 import { loadPack } from './models.js';
 import { HostNet, ClientNet, makeCode, cleanCode, diagnose } from './net.js';
 import { CamHub } from './cam.js';
@@ -16,7 +19,7 @@ import { CamHub } from './cam.js';
 const $ = (id) => document.getElementById(id);
 const PLAYER_COLORS = ['#ff6fa3', '#4fd2ff', '#ffcb47', '#86ee8a', '#c08bff', '#ff9a5c', '#5af0d2', '#ff6be0', '#a7b6ff', '#f2f2f2'];
 const EMOTES = ['💗', '🤣', '👏', '🔥', '😴', '🫶'];
-const MODES = { pill: pillMode, puzzle: puzzleMode, golf: golfMode, zombie: zombieMode, mow: mowMode };
+const MODES = { pill: pillMode, puzzle: puzzleMode, golf: golfMode, zombie: zombieMode, mow: mowMode, flower: flowerMode };
 const MODE_IDS = Object.keys(MODES);
 const MAX_PLAYERS = 10;
 const SNAP_MS = 50;
@@ -38,6 +41,7 @@ const S = {
     let g = store.get('games', null) || ['pill', 'puzzle', 'golf', 'zombie'];
     if (!store.get('gamesV2', false)) { if (!g.includes('zombie')) g = [...g, 'zombie']; store.set('gamesV2', true); store.set('games', g); }
     if (!store.get('gamesV3', false)) { if (!g.includes('mow')) g = [...g, 'mow']; store.set('gamesV3', true); store.set('games', g); }
+    if (!store.get('gamesV4', false)) { if (!g.includes('flower')) g = [...g, 'flower']; store.set('gamesV4', true); store.set('games', g); }
     return g.filter((x) => MODES[x]);
   })(),
   cross: null, // zombie game: crosshair position on screen
@@ -68,9 +72,12 @@ renderer.registerScene('puzzle', new PuzzleScene());
 renderer.registerScene('golf', new GolfScene());
 renderer.registerScene('zombie', new ZombieScene());
 renderer.registerScene('mow', new MowScene());
+const flowerScene = new FlowerScene();
+renderer.registerScene('flower', flowerScene);
 renderer.shotSound = shotSound;
 // Fetch the 3D models early so they are ready before the first level.
-for (const pack of ['zombie', 'mow']) loadPack(pack);
+for (const pack of ['zombie', 'mow', 'flower']) loadPack(pack);
+const florist = makeFlorist({ S, scene: flowerScene, send: (a) => useWeapon(a), store, toast });
 
 const cams = new CamHub({
   peer: () => (S.net ? S.net.peer : null),
@@ -291,7 +298,7 @@ function applyModeUI(w, announce) {
     $('rotR').hidden = !rot;
   }
   $('btnView').hidden = !mode.ui.view;
-  $('rotL').parentElement.classList.toggle('empty', !mode.ui.tools && $('rotL').hidden && !mode.ui.view);
+  $('rotL').parentElement.classList.toggle('empty', !mode.ui.tools && $('rotL').hidden && !mode.ui.view && !mode.ui.buttons);
   if (announce) { S.input.q = 0; $('btnSkip').disabled = false; renderGamesPanel(); stick.keys.clear(); stickEnd(); S.golf.overview = false; $('btnView').classList.remove('on'); }
   if (w.mode === 'golf' && announce) {
     S.golf.auto = true;
@@ -441,13 +448,18 @@ function showEvent(ev) {
   if (w && w.applyEvent) w.applyEvent(ev);
   const p = S.players.get(ev.by);
   if (ev.k === 'point') {
-    S.fx.push({ x: ev.x, y: ev.y, c: ev.c, ring: ev.ring, text: ev.text || `+${ev.pts | 0 || 1}`, t0: performance.now(), color: p ? p.color : null });
+    S.fx.push({ x: ev.x, y: ev.y, c: ev.c, ring: ev.ring, text: ev.text || `+${ev.pts | 0 || 1}`, t0: performance.now(), color: p ? p.color : null, ti: ev.ti });
     if (S.fx.length > 80) S.fx.shift();
+    if (w && w.mode === 'flower') florist.onPoint(ev);
     if (ev.sfx === 'snap') sfx.snap();
     else if (ev.sfx === 'hole') sfx.hole();
     else sfx.pop(ev.c | 0);
   } else if (ev.k === 'nope') {
     if (ev.by === S.myId) sfx.nope();
+  } else if (ev.k === 'wrong') {
+    if (ev.by === S.myId) { sfx.nope(); tone(140, 0.16, 'triangle', 0.06, 0.12); }
+  } else if (ev.k === 'bell') {
+    tone(1320, 0.35, 'sine', 0.05); tone(1760, 0.5, 'sine', 0.04, 0.12); // the shop door
   } else if (ev.k === 'shot') {
     sfx.shot();
   } else if (ev.k === 'splash') {
@@ -894,7 +906,7 @@ function toolPos(pid) {
 function spawnEmote(pid, idx) {
   const pos = toolPos(pid);
   if (!pos || !EMOTES[idx]) return;
-  S.emotes.push({ x: pos.x, y: pos.y, e: EMOTES[idx], t0: performance.now() });
+  S.emotes.push({ pid, x: pos.x, y: pos.y, e: EMOTES[idx], t0: performance.now() });
   if (S.emotes.length > 40) S.emotes.shift();
 }
 
@@ -1166,6 +1178,11 @@ function twist() {
 cv.addEventListener('pointermove', (e) => {
   pointerType = e.pointerType;
   if (curGame() === 'mow') { stickMove(e); return; }
+  if (curGame() === 'flower') {
+    flowerScene.hover = e.pointerType === 'touch' ? -1 : flowerScene.pick(e.clientX, e.clientY);
+    cv.style.cursor = flowerScene.hover >= 0 ? 'pointer' : '';
+    return;
+  }
   if (touches.has(e.pointerId)) {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touches.size >= 2 && twistAngle != null) {
@@ -1206,6 +1223,7 @@ cv.addEventListener('pointerdown', (e) => {
     return;
   }
   if (e.pointerType === 'touch' && S.ctrl !== 'touch') setCtrl('touch', false, true);
+  if (curGame() === 'flower') { flowerTap(flowerScene.pick(e.clientX, e.clientY)); return; }
   if (e.pointerType !== 'touch' && S.ctrl === 'touch' && !ctrlChosen) setCtrl('mouse', false, true);
 
   if (S.ctrl === 'trackpad') {
@@ -1305,6 +1323,8 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'q' || k === 'e') manualRotAt = performance.now();
   if (curGame() === 'mow' && STICK_KEYS[k]) { e.preventDefault(); stick.keys.add(STICK_KEYS[k]); applyStick(); return; }
+  if (curGame() === 'flower' && k === 'enter') { e.preventDefault(); if (!e.repeat) florist.act(ACT.give); return; }
+  if (curGame() === 'flower' && k === 'backspace') { e.preventDefault(); $('flUndo').click(); return; }
   if (k === 'f' && (curGame() === 'zombie' || curGame() === 'mow')) { useWeapon(0); return; }
   if (e.key === 'Escape') { S.input.d = false; S.input.gx = 0; S.input.gy = 0; S.golf.aim = null; return; }
   if ((k === 'q' || k === 'e') && curGame() === 'puzzle') { if (!e.repeat) stepRotate(k === 'q' ? -1 : 1); }
@@ -1604,6 +1624,16 @@ function useWeapon(slot) {
   if (S.mode === 'client') S.net.send({ t: 'use', slot });
   else w.use(S.myId, slot);
 }
+// ---- Rangkai Bunga ----
+function flowerTap(a) {
+  if (a < 0) return;
+  florist.act(a);
+  if (a < ACT.paper) sfx.pop(a % 8);
+  else if (a < ACT.ribbon) noise(0.22, 2600, 900, 0.07); // paper rustle
+  else if (a < ACT.clear) sweep(420, 900, 0.16, 'sine', 0.05);
+  else if (a < ACT.customer) tone(360, 0.08, 'triangle', 0.05);
+}
+
 function renderZombieUI(w, now) {
   const on = !!w && w.mode === 'zombie' && S.phase === 'play';
   const bag = !!w && w.mode === 'mow' && S.phase === 'play';
@@ -1728,6 +1758,8 @@ function frame(now) {
   const colors = new Map([...S.players.values()].map((p) => [p.id, p.color]));
   renderer.draw(w, { now, tools, fx: S.fx, emotes: S.emotes, showOwnTag: S.mode !== 'solo', myId: S.myId, colors, golf: S.golf, aim: S.hasPointer ? { x: S.input.x, y: S.input.y, as: S.input.as } : null });
   renderZombieUI(w, now);
+  florist.render(w);
+  if (cv.style.cursor && (!w || w.mode !== 'flower')) cv.style.cursor = '';
   $('stick').hidden = !(w && MODES[w.mode].ui.stick && S.phase === 'play');
   requestAnimationFrame(frame);
 }
@@ -1749,6 +1781,19 @@ function updateInsets() {
     const r = camBox.getBoundingClientRect();
     if (vw > 900) left = Math.max(left, r.right + 8);
     else top = Math.max(top, r.bottom + 4);
+  }
+  const order = $('order');
+  if (!order.hidden) {
+    // The order card sits right under the HUD (and the webcams on phones).
+    // On a phone held sideways it stands on the left instead, to save height.
+    const aside = vh < 500 && vw > vh * 1.3;
+    order.classList.toggle('aside', aside);
+    const y = `${Math.round(top + 2)}px`, x = aside ? `${Math.round(left)}px` : `${Math.round((left + vw - right) / 2)}px`;
+    if (order.style.top !== y) order.style.top = y;
+    if (order.style.left !== x) order.style.left = x;
+    order.style.maxWidth = `${Math.round(vw - left - right)}px`;
+    if (aside) left += order.offsetWidth + 6;
+    else top += order.offsetHeight + 6;
   }
   const ins = renderer.inset;
   if (ins.top !== top || ins.bottom !== bottom || ins.left !== left || ins.right !== right) {

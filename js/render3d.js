@@ -216,7 +216,8 @@ export class Renderer {
     this.fitKey = '';
     this.az = 0;
 
-    this.scene.add(new THREE.HemisphereLight('#fff4fb', '#a99cff', 1.6));
+    this.hemi = new THREE.HemisphereLight('#fff4fb', '#a99cff', 1.6);
+    this.scene.add(this.hemi);
     const sun = new THREE.DirectionalLight('#fff6ec', 2.4);
     sun.castShadow = true;
     sun.shadow.mapSize.set(this.light ? 1024 : 2048, this.light ? 1024 : 2048);
@@ -346,6 +347,7 @@ export class Renderer {
   clearLevel() {
     this.scene.fog = null;
     this.sun.intensity = 2.4;
+    this.hemi.groundColor.set('#a99cff');
     disposeTree(this.levelGroup);
     this.levelGroup.clear();
     for (const el of this.trayEls) el.remove();
@@ -798,13 +800,13 @@ export class Renderer {
         this.scene.add(ring);
         this.fxUsed.set(fx, ring);
       }
-      ring.position.set(fx.x - W / 2, 9, fx.y - H / 2);
+      ring.position.set(fx.x - W / 2, 9 + (fx.h || 0), fx.y - H / 2); // h: raised by the scene
       ring.scale.setScalar(8 + age * 40);
       ring.material.opacity = 1 - age;
       if (fx.color) {
         const el = this.overlayItem(fx, 'plus', (d) => { d.textContent = fx.text || '+1'; d.style.color = fx.color; });
         el.style.opacity = String(1 - age);
-        this.place(el, this.project(fx.x, fx.y, 30 + age * 60));
+        this.place(el, this.project(fx.x, fx.y, 30 + (fx.h || 0) + age * 60));
       }
     }
     for (const [fx, ring] of this.fxUsed) {
@@ -816,7 +818,7 @@ export class Renderer {
       if (age >= 1) continue;
       const el = this.overlayItem(em, 'emote', (d) => { d.textContent = em.e; });
       el.style.opacity = String(age < 0.7 ? 1 : 1 - (age - 0.7) / 0.3);
-      this.place(el, this.project(em.x + Math.sin(age * 9 + em.x) * 10, em.y, 90 + age * 120), ` scale(${0.6 + Math.min(age * 4, 0.6)})`);
+      this.place(el, this.project(em.x + Math.sin(age * 9 + em.x) * 10, em.y, 90 + (em.h || 0) + age * 120), ` scale(${0.6 + Math.min(age * 4, 0.6)})`);
     }
 
     for (const [item, el] of this.transient) {
