@@ -563,6 +563,7 @@ body[data-game='flower'] .count { text-shadow: 0 3px 0 #d9548c, 0 -2px 0 #d9548c
   /* every pixel of height makes the flowers bigger */
   #order.teaching .od-head { display: none; }
   body[data-game='flower'] .hud-center { display: flex; justify-content: center; align-items: center; gap: 8px; }
+  body[data-game='flower'] .hud-center > * { white-space: nowrap; }
   body[data-game='flower'] .hud-center .sub { margin-top: 0; }
   .tool.give { font-size: 16px; }
 }

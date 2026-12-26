@@ -278,6 +278,6 @@ export default {
   makeDef,
   create: (def) => new FlowerWorld(def),
   hud(w) {
-    return { count: `💐 ${w.served} / ${w.goalNow}`, sub: 'pelanggan dilayani' };
+    return { count: `💐 ${w.served} / ${w.goalNow}`, sub: 'dilayani' };
   },
 };

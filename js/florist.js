@@ -48,6 +48,11 @@ export function makeFlorist({ S, scene, send, store, toast }) {
   buttons.clear.addEventListener('click', () => act(ACT.clear));
   buttons.give.addEventListener('click', () => act(ACT.give));
 
+  // Where a long name may break on narrow phones: between syllables, only its
+  // first word (Cen-de-ra-wa-sih, Kem-bang Sepatu).
+  const SYL = /([aiueo](?:ng(?=g)|(?!ny)[b-df-hj-np-tv-z])?)(?=(?:ny|[bcdfgkpt]r|[b-df-hj-np-tv-z])[aiueo])/gi;
+  const soft = (label) => label.replace(/^\S{7,}/, (w) => w.replace(SYL, '$1\u00ad'));
+
   // Tapping a line of the order shows where that thing is.
   function line(pic, label, have, need, dot, find) {
     const it = el('button', 'od-item' + (have >= need ? ' ok' : ''));
@@ -55,7 +60,7 @@ export function makeFlorist({ S, scene, send, store, toast }) {
     it.title = 'Tunjukkan tempatnya';
     it.addEventListener('click', () => scene.wink(find));
     if (pic) { const i = el('img'); i.src = pic; i.alt = ''; it.append(i); } else { const i = el('i', 'od-dot'); i.style.background = dot; it.append(i); }
-    it.append(el('b', '', have >= need ? '✓' : `${have}/${need}`), el('span', '', label.replace('Cenderawasih', 'Cendera\u00adwasih').replace('Ranunkulus', 'Ranun\u00adkulus')));
+    it.append(el('b', '', have >= need ? '✓' : `${have}/${need}`), el('span', '', soft(label)));
     return it;
   }
 
