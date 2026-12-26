@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20">
+  <link rel="stylesheet" href="css/style.css?v=21">
 </head>
 <body>
   <canvas id="cv" aria-label="Meja permainan"></canvas>
@@ -135,8 +135,8 @@
           <li><b>🧩 Pasang Puzzle</b>: geser kepingan ke tempatnya di bingkai. Makin tinggi level, kepingan makin banyak.</li>
           <li><b>⛳ Golf Mini</b>: kamera di belakang bolamu. Tarik ke belakang seperti ketapel ke arah mana pun, lepas untuk memukul. ⟲ ⟳ / Q E / 2 jari = putar kamera, 🗺️ = lihat seluruh lapangan. Lintasan selalu baru. Awas air!</li>
           <li><b>🧟 Kabur dari Zombi</b>: kalian di atap mobil polisi yang kabur. Tembak zombi yang mengejar pakai peluru penawar supaya jadi warga lagi. Zombi kadang menjatuhkan senjata keren: ketuk ikonnya untuk memakai (20 detik). Di HP, geser jari di mana saja seperti trackpad untuk membidik & menembak.</li>
-          <li><b>🌱 Babat Rumput</b>: naik mesin potong rumput di halaman belakang. Taruh jempol di mana saja lalu geser (analog): atas = maju, kiri/kanan = belok. Rumput yang dilewati terpotong. Potong 90% halaman bareng-bareng! Di laptop bisa pakai WASD / panah.</li>
-          <li><b>💐 Rangkai Bunga</b>: kalian florist! Lihat kartu pesanan, ketuk bunga di ember sesuai jumlahnya, ketuk kertas (kiri), ketuk pita (kanan), lalu Serahkan. Salah ambil? Ketuk bunganya di buket. Tiap pemain punya buket sendiri dan bisa melayani pelanggan mana saja. Makin cepat makin banyak ⭐. Ada tutorial saat pertama main.</li>
+          <li><b>🌱 Babat Rumput</b>: naik mesin potong rumput di halaman belakang. Tahan tombol panah (8 arah, ada yang serong): atas = maju, serong = maju sambil belok, kiri/kanan = belok tajam, bawah = mundur. Rumput yang dilewati terpotong. Potong 90% halaman bareng-bareng! Di laptop bisa pakai WASD / panah.</li>
+          <li><b>💐 Rangkai Bunga</b>: kalian florist! Lihat kartu pesanan, ketuk bunga di ember sesuai jumlahnya (geser raknya untuk bunga lain, atau ketuk gambar di kartu biar ditunjukkan), ketuk kertas (kiri), ketuk pita (kanan), lalu Serahkan. Salah ambil? Ketuk bunganya di buket. Tiap pemain punya buket sendiri dan bisa melayani pelanggan mana saja. Makin cepat makin banyak ⭐. Ada tutorial saat pertama main.</li>
           <li>Pilih game yang mau dimainkan (1, 2, atau ketiganya); game <b>diacak tiap level</b>. Nggak suka levelnya? Tekan <b>⏭️ Lewati</b>. Tiap pemain punya warna sendiri: spatula, tangan, kepingan yang dipegang, dan bola golf ikut warnamu.</li>
           <li>Buat room, bagikan kodenya, lalu main bareng sampai 10 orang.</li>
         </ul>
@@ -155,7 +155,11 @@
   <div id="order" hidden></div>
   <div id="coachHand" hidden aria-hidden="true"><span>👆</span></div>
   <div id="crosshair" hidden aria-hidden="true"></div>
-  <div id="stick" hidden aria-label="Analog"><div id="stickKnob"></div></div>
+  <div id="dpad" hidden role="group" aria-label="Tombol arah">
+    <i data-d="ul"><svg viewBox="0 0 24 24" width="28" height="28" style="transform:rotate(-45deg)"><path d="M12 3l8 9h-5v9h-6v-9h-5z" fill="currentColor"/></svg></i><i data-d="u"><svg viewBox="0 0 24 24" width="28" height="28" style="transform:rotate(0deg)"><path d="M12 3l8 9h-5v9h-6v-9h-5z" fill="currentColor"/></svg></i><i data-d="ur"><svg viewBox="0 0 24 24" width="28" height="28" style="transform:rotate(45deg)"><path d="M12 3l8 9h-5v9h-6v-9h-5z" fill="currentColor"/></svg></i><i data-d="l"><svg viewBox="0 0 24 24" width="28" height="28" style="transform:rotate(-90deg)"><path d="M12 3l8 9h-5v9h-6v-9h-5z" fill="currentColor"/></svg></i><i data-d="r"><svg viewBox="0 0 24 24" width="28" height="28" style="transform:rotate(90deg)"><path d="M12 3l8 9h-5v9h-6v-9h-5z" fill="currentColor"/></svg></i><i data-d="dl"><svg viewBox="0 0 24 24" width="28" height="28" style="transform:rotate(-135deg)"><path d="M12 3l8 9h-5v9h-6v-9h-5z" fill="currentColor"/></svg></i><i data-d="d"><svg viewBox="0 0 24 24" width="28" height="28" style="transform:rotate(180deg)"><path d="M12 3l8 9h-5v9h-6v-9h-5z" fill="currentColor"/></svg></i><i data-d="dr"><svg viewBox="0 0 24 24" width="28" height="28" style="transform:rotate(135deg)"><path d="M12 3l8 9h-5v9h-6v-9h-5z" fill="currentColor"/></svg></i>
+  </div>
+  <button id="shelfL" class="shelf-btn" type="button" title="Bunga sebelumnya" hidden>◀</button>
+  <button id="shelfR" class="shelf-btn" type="button" title="Bunga lainnya" hidden>▶</button>
   <div id="weapons" hidden>
     <div class="wp-active"><span id="wpActive">🔫 Pistol penawar</span><div class="wp-bar" hidden><i id="wpTimer"></i></div></div>
     <div id="wpSlots" class="wp-slots"></div>
@@ -185,7 +189,7 @@
   <div id="toast" role="status"></div>
 
   <script src="js/vendor/peerjs.min.js"></script>
-  <script src="js/config.js?v=20"></script>
-  <script type="module" src="js/main.js?v=20"></script>
+  <script src="js/config.js?v=21"></script>
+  <script type="module" src="js/main.js?v=21"></script>
 </body>
 </html>

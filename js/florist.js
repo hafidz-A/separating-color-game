@@ -17,6 +17,8 @@ export function makeFlorist({ S, scene, send, store, toast }) {
   let tutorial = !store.get('flowerTutorial', false), served = null, finale = 0;
 
   const card = el('div', 'od-card'), coach = el('div', 'coach');
+  const arrows = [document.getElementById('shelfL'), document.getElementById('shelfR')];
+  arrows.forEach((b, i) => b.addEventListener('click', () => scene.page(i ? 1 : -1)));
   coach.hidden = true;
   box.append(card, coach);
 
@@ -46,12 +48,18 @@ export function makeFlorist({ S, scene, send, store, toast }) {
   buttons.clear.addEventListener('click', () => act(ACT.clear));
   buttons.give.addEventListener('click', () => act(ACT.give));
 
-  function line(pic, label, have, need, dot) {
-    const it = el('div', 'od-item' + (have >= need ? ' ok' : ''));
+  // Tapping a line of the order shows where that thing is.
+  function line(pic, label, have, need, dot, find) {
+    const it = el('button', 'od-item' + (have >= need ? ' ok' : ''));
+    it.type = 'button';
+    it.title = 'Tunjukkan tempatnya';
+    it.addEventListener('click', () => scene.wink(find));
     if (pic) { const i = el('img'); i.src = pic; i.alt = ''; it.append(i); } else { const i = el('i', 'od-dot'); i.style.background = dot; it.append(i); }
     it.append(el('b', '', have >= need ? '✓' : `${have}/${need}`), el('span', '', label.replace('Cenderawasih', 'Cendera\u00adwasih').replace('Ranunkulus', 'Ranun\u00adkulus')));
     return it;
   }
+
+  const firstOf = (hue, w) => FLOWERS.findIndex((q, i) => i < w.kinds && q.hue === hue);
 
   function renderCard(w, p) {
     const r = w.check(p), T = scene.thumbs;
@@ -84,11 +92,11 @@ export function makeFlorist({ S, scene, send, store, toast }) {
     card.append(head, el('p', 'od-why', `“${r.o.why}”`));
     const row = el('div', 'od-row');
     r.o.items.forEach((it, i) => row.append(it.hue
-      ? line(null, `warna ${it.hue}`, r.have[i], it.n, HUES[it.hue])
-      : line(T && T.get(it.f), FLOWERS[it.f].name, r.have[i], it.n, HUES[FLOWERS[it.f].hue])));
+      ? line(null, `warna ${it.hue}`, r.have[i], it.n, HUES[it.hue], firstOf(it.hue, w))
+      : line(T && T.get(it.f), FLOWERS[it.f].name, r.have[i], it.n, HUES[FLOWERS[it.f].hue], it.f)));
     row.append(el('i', 'od-sep'));
-    row.append(line(T && T.get(ACT.paper + r.o.paper), `kertas ${PAPERS[r.o.paper].name}`, r.paper ? 1 : 0, 1, PAPERS[r.o.paper].color));
-    row.append(line(T && T.get(ACT.ribbon + r.o.ribbon), `pita ${RIBBONS[r.o.ribbon].name}`, r.ribbon ? 1 : 0, 1, RIBBONS[r.o.ribbon].color));
+    row.append(line(T && T.get(ACT.paper + r.o.paper), `kertas ${PAPERS[r.o.paper].name}`, r.paper ? 1 : 0, 1, PAPERS[r.o.paper].color, ACT.paper + r.o.paper));
+    row.append(line(T && T.get(ACT.ribbon + r.o.ribbon), `pita ${RIBBONS[r.o.ribbon].name}`, r.ribbon ? 1 : 0, 1, RIBBONS[r.o.ribbon].color, ACT.ribbon + r.o.ribbon));
     card.append(row);
     if (r.extra.length && !tutorial) card.append(el('p', 'od-extra', `${FLOWERS[p.stems[r.extra[0]]].name} nggak dipesan: ketuk bunganya di buket, atau ↩️`));
   }
@@ -99,12 +107,12 @@ export function makeFlorist({ S, scene, send, store, toast }) {
     if (finale) return { text: 'Mantap, pelanggannya senang! 🎉 Makin cepat, makin banyak ⭐', button: 'Siap!', done: true };
     const r = w.check(p);
     if (!r) return { text: 'Ting! 🔔 Pelanggan sedang masuk ke toko…' };
-    if (!told) return { n: 1, text: `Ini ${r.o.name}, pelangganmu. Kartu di atas = pesanannya: bunga apa, berapa tangkai, kertas, dan pita.`, button: 'Lanjut' };
+    if (!told) return { n: 1, text: `Ini pesanan ${r.o.name}: bunga dan jumlahnya, kertas, lalu pita.${scene.maxScroll ? ' Bunga lain? Geser raknya 👈👉' : ''}`, button: 'Lanjut' };
     if (r.extra.length) return { n: 2, text: `Ups, ${FLOWERS[p.stems[r.extra[0]]].name} nggak dipesan. Ketuk bunga itu di buket untuk mengembalikannya.`, act: ACT.remove + r.extra[0] };
     const k = r.o.items.findIndex((it, i) => r.have[i] < it.n);
     if (k >= 0) {
       const it = r.o.items[k];
-      const f = it.f ?? FLOWERS.findIndex((q, i) => i < w.kinds && q.hue === it.hue);
+      const f = it.f ?? firstOf(it.hue, w);
       return { n: 2, text: it.hue ? `Yang ini bebas, asal warna ${it.hue}, misalnya ${FLOWERS[f].name}. Butuh ${it.n - r.have[k]} lagi.` : `Ketuk ember ${FLOWERS[f].name}, butuh ${it.n - r.have[k]} tangkai lagi.`, act: f };
     }
     if (!r.paper) return { n: 3, text: `Bunganya lengkap! Sekarang bungkus: ketuk kertas ${PAPERS[r.o.paper].name} di kiri.`, act: ACT.paper + r.o.paper };
@@ -120,6 +128,8 @@ export function makeFlorist({ S, scene, send, store, toast }) {
       coachKey = k;
       coach.textContent = '';
       coach.hidden = !st;
+      box.classList.toggle('teaching', !!st);
+      if (st && st.act != null && st.act < ACT.paper) scene.show(st.act);
       if (st) {
         coach.append(el('span', 'co-n', st.n ? `${st.n}/5` : '👩‍🌾'), el('p', '', st.text));
         const bs = el('div', 'co-b');
@@ -130,7 +140,7 @@ export function makeFlorist({ S, scene, send, store, toast }) {
           bs.append(b);
         }
         if (!st.done) {
-          const b = el('button', 'co-skip', 'Lewati tutorial');
+          const b = el('button', 'co-skip', 'Lewati');
           b.type = 'button';
           b.addEventListener('click', () => endTutorial(true));
           bs.append(b);
@@ -140,7 +150,7 @@ export function makeFlorist({ S, scene, send, store, toast }) {
     }
     // the pointing hand
     let at = null;
-    if (st && st.act != null) at = scene.pointAt(st.act);
+    if (st && st.act != null && scene.shelf) at = scene.pointAt(st.act);
     else if (st && st.give) { const r = buttons.give.getBoundingClientRect(); at = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
     hand.hidden = !at;
     if (at) hand.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
@@ -154,10 +164,16 @@ export function makeFlorist({ S, scene, send, store, toast }) {
       const on = !!w && w.mode === 'flower' && S.phase === 'play' && !!me();
       if (box.hidden === on) box.hidden = !on;
       for (const b of Object.values(buttons)) if (b.hidden === on) b.hidden = !on;
-      if (!on) { hand.hidden = true; if (w !== served) { served = w; key = ''; } return; }
+      if (!on) { hand.hidden = true; for (const b of arrows) b.hidden = true; if (w !== served) { served = w; key = ''; } return; }
       const p = me();
       renderCard(w, p);
       renderCoach(w, p);
+      const mid = scene.shelf ? scene.shelfAt() : null; // not drawn yet: no arrows
+      arrows.forEach((b, i) => {
+        const more = !!mid && (i ? scene.goal < scene.maxScroll - 1 : scene.goal > 1);
+        if (b.hidden === more) b.hidden = !more;
+        if (more) { b.style.top = `${mid.y}px`; b.style.left = `${i ? mid.right - 44 : mid.left}px`; }
+      });
       buttons.undo.disabled = !p.stems.length;
       buttons.clear.disabled = !p.stems.length && p.paper < 0 && p.ribbon < 0;
       const r = w.check(p);

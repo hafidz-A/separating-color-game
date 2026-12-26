@@ -487,7 +487,9 @@ export class MowScene {
     const bx = this.X(me.rx), bz = this.Z(me.ry);
     // Close third-person view from behind the mower.
     const wantP = new THREE.Vector3(bx - dx * 150, 115, bz - dz * 150);
-    const wantL = new THREE.Vector3(bx + dx * 130, 0, bz + dz * 130);
+    // Upright phones look down more, which lifts the mower above the arrow pad.
+    const ahead = core.ch > core.cw ? 15 : 130;
+    const wantL = new THREE.Vector3(bx + dx * ahead, 0, bz + dz * ahead);
     if (!this.camP) { this.camP = wantP.clone(); this.camL = wantL.clone(); }
     const k = 1 - Math.exp(-dt * 6);
     this.camP.lerp(wantP, k);

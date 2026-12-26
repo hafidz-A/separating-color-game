@@ -492,22 +492,24 @@ body[data-game='zombie'] #cv { cursor: none; }
 #crosshair.lock::before, #crosshair.lock::after { background: #ff3b5c; }
 @keyframes lockpulse { from { scale: 0.9; } to { scale: 1.12; } }
 
-/* ---------- analog stick (Babat Rumput) ---------- */
-#stick {
-  position: fixed; left: 96px; bottom: 150px; z-index: 6; width: 124px; height: 124px; margin: -62px 0 0 -62px;
-  border-radius: 50%; background: rgba(255, 255, 255, 0.35); border: 3px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 6px 18px rgba(58, 42, 94, 0.2); touch-action: none;
+/* ---------- arrow pad (Babat Rumput) ---------- */
+#dpad {
+  position: fixed; left: 4px; bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 6; width: 204px; height: 204px; padding: 10px; /* the padding catches near misses */
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer;
 }
-#stick.active { bottom: auto; background: rgba(255, 255, 255, 0.45); }
-#stickKnob {
-  position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
-  background: var(--pink); border: 3px solid #fff; box-shadow: 0 4px 0 var(--pink-deep), 0 6px 12px rgba(58, 42, 94, 0.25);
+#dpad i {
+  display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 27px; line-height: 1; color: var(--ink); pointer-events: none;
+  background: rgba(255, 255, 255, 0.82); border: 2px solid #fff; border-radius: 16px; box-shadow: 0 3px 0 rgba(58, 42, 94, 0.18), 0 6px 14px rgba(58, 42, 94, 0.14);
 }
-#stick:not(.active) { top: auto; }
+#dpad i.on { background: var(--pink); color: #fff; box-shadow: 0 1px 0 var(--pink-deep); transform: translateY(2px); }
+#dpad [data-d='r'] { grid-column: 3; }
+#dpad [data-d='ul'], #dpad [data-d='ur'], #dpad [data-d='dl'], #dpad [data-d='dr'] { font-size: 22px; }
 body[data-game='mow'] {
   background: linear-gradient(180deg, #a8dcff 0%, #d4f1ff 55%, #e5f7d6 100%);
   background-attachment: fixed;
 }
+#order .od-item { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+#order .od-item.ok { background: #e2f8ea; }
 body[data-game='mow'] .count { text-shadow: 0 3px 0 #3c9a46, 0 -2px 0 #3c9a46, 2px 0 0 #3c9a46, -2px 0 0 #3c9a46, 0 6px 14px rgba(20, 90, 40, 0.3); }
 
 /* ---------- order card, tutorial and buttons (Rangkai Bunga) ---------- */
@@ -554,16 +556,44 @@ body[data-game='flower'] .count { text-shadow: 0 3px 0 #d9548c, 0 -2px 0 #d9548c
 @media (max-width: 560px) {
   .od-item img { width: 40px; height: 40px; }
   .od-why { display: none; }
-  .coach { min-height: 88px; font-size: 13.5px; }
+  .coach { font-size: 13.5px; flex-wrap: nowrap; padding: 5px 8px; min-height: 48px; }
+  .coach p { flex: 1 1 0; }
+  .co-b { flex-direction: column; gap: 3px; }
+  .co-b button { padding: 4px 12px; }
+  /* every pixel of height makes the flowers bigger */
+  #order.teaching .od-head { display: none; }
+  body[data-game='flower'] .hud-center { display: flex; justify-content: center; align-items: center; gap: 8px; }
+  body[data-game='flower'] .hud-center .sub { margin-top: 0; }
   .tool.give { font-size: 16px; }
 }
-#order.aside { transform: none; width: 236px; min-width: 0; max-height: calc(100vh - 66px); overflow-y: auto; }
-#order.aside .od-why { display: none; }
-#order.aside .od-row { flex-wrap: wrap; gap: 3px; }
-#order.aside .od-item { flex: 0 0 66px; }
-#order.aside .od-item img { width: 34px; height: 34px; }
+#order.aside { transform: none; width: 262px; min-width: 0; max-height: calc(100vh - 150px); overflow-y: auto; }
+#order.aside .od-row { flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+#order.aside .od-item { flex: 0 0 74px; }
+#order.aside .od-item img { width: 60px; height: 60px; }
 #order.aside .od-item span { min-height: 0; }
-#order.aside .od-dot { width: 24px; height: 24px; margin: 5px; }
+#order.aside .od-dot { width: 40px; height: 40px; margin: 10px; }
 #order.aside .od-sep { flex: 0 0 100%; height: 2px; margin: 0; }
 #order.aside .od-extra { position: static; transform: none; width: auto; margin-top: 4px; }
-#order.aside .coach { min-height: 0; font-size: 13px; }
+#order.aside .coach { align-self: stretch; }
+@media (max-height: 520px) {
+  #order.aside { width: 236px; max-height: calc(100vh - 66px); }
+  #order.aside .od-why { display: none; }
+  #order.aside .od-item { flex: 0 0 66px; }
+  #order.aside .od-item img { width: 34px; height: 34px; }
+  #order.aside .od-dot { width: 24px; height: 24px; margin: 5px; }
+  #order.aside .coach { font-size: 13px; }
+}
+.shelf-btn {
+  position: fixed; z-index: 5; width: 44px; height: 64px; margin-top: -32px; border: 2px solid #fff; border-radius: 16px; background: rgba(255, 255, 255, 0.88); color: var(--pink-deep);
+  font-size: 19px; box-shadow: 0 3px 0 #f1cfe0, 0 6px 14px rgba(110, 50, 80, 0.2);
+}
+.shelf-btn:active { translate: 0 2px; }
+@media (max-width: 560px) {
+  #dpad { width: 192px; height: 192px; left: 0; gap: 4px; }
+  #dpad i { background: rgba(255, 255, 255, 0.66); }
+  #dpad i.on { background: var(--pink); }
+  body[data-game='mow'] #weapons { right: 8px; bottom: 96px; gap: 6px; }
+  body[data-game='mow'] .wp-active { min-width: 0; max-width: 168px; font-size: 12.5px; padding: 5px 9px; }
+  body[data-game='mow'] .wp-slots { gap: 5px; }
+  body[data-game='mow'] .wp-slot { width: 50px; height: 50px; border-radius: 15px; font-size: 26px; }
+}

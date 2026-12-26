@@ -1116,55 +1116,52 @@ let manualRotAt = 0;
 let press = null;
 let wheelAcc = 0;
 
-// ---- analog stick (Babat Rumput) ----
-// Put a thumb (or click) anywhere: the stick appears there; drag to drive.
-// The stick in the corner works too, and so do WASD / arrow keys.
-const stick = { id: null, cx: 0, cy: 0, kx: 0, ky: 0, keys: new Set() };
-const STICK_R = 56;
-function stickStart(e) {
-  stick.id = e.pointerId;
-  stick.cx = e.clientX; stick.cy = e.clientY;
-  const el = $('stick');
-  el.classList.add('active');
-  el.style.left = `${e.clientX}px`; el.style.top = `${e.clientY}px`;
-  stickMove(e);
-}
-function stickMove(e) {
+// ---- arrow pad (Babat Rumput) ----
+// Eight arrows, diagonals included. Holding keeps driving; sliding the finger
+// to another arrow changes direction without letting go. Arrow keys / WASD do
+// the same (two at once = diagonal).
+const stick = { id: null, dir: null, keys: new Set() };
+const DIRS = [['r', 1, 0], ['dr', 1, 1], ['d', 0, 1], ['dl', -1, 1], ['l', -1, 0], ['ul', -1, -1], ['u', 0, -1], ['ur', 1, -1]];
+function padMove(e) {
   if (e.pointerId !== stick.id) return;
-  let dx = e.clientX - stick.cx, dy = e.clientY - stick.cy;
-  const l = Math.hypot(dx, dy);
-  if (l > STICK_R) { dx *= STICK_R / l; dy *= STICK_R / l; }
-  stick.kx = dx / STICK_R; stick.ky = dy / STICK_R;
-  $('stickKnob').style.transform = `translate(${dx}px, ${dy}px)`;
+  const r = $('dpad').getBoundingClientRect();
+  const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  // Near the middle the last direction stays, so sliding across never stops you.
+  if (Math.hypot(dx, dy) > r.width * 0.09) stick.dir = DIRS[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
   applyStick();
 }
 function stickEnd(e) {
   if (e && e.pointerId !== stick.id) return;
-  stick.id = null; stick.kx = 0; stick.ky = 0;
-  const el = $('stick');
-  el.classList.remove('active');
-  el.style.left = ''; el.style.top = '';
-  $('stickKnob').style.transform = '';
+  stick.id = null; stick.dir = null;
   applyStick();
 }
 function applyStick() {
-  let x = stick.kx, y = stick.ky;
   const k = stick.keys;
+  let x = stick.dir ? stick.dir[1] : 0, y = stick.dir ? stick.dir[2] : 0;
   if (k.size) {
     x = (k.has('right') ? 1 : 0) - (k.has('left') ? 1 : 0);
     y = (k.has('down') ? 1 : 0) - (k.has('up') ? 1 : 0);
   }
-  // A small dead zone so a resting thumb does not creep.
-  if (Math.hypot(x, y) < 0.12) { x = 0; y = 0; }
-  S.input.jx = Math.round(x * 100);
-  S.input.jy = Math.round(y * 100);
+  const on = DIRS.find((d) => d[1] === x && d[2] === y);
+  for (const b of $('dpad').children) b.classList.toggle('on', !!on && b.dataset.d === on[0]);
+  // Diagonal = a wide curve at full speed; straight left / right = a tight
+  // turn while rolling slowly.
+  S.input.jx = x * (y ? 70 : 100);
+  S.input.jy = y ? y * 100 : x ? -30 : 0;
   S.hasPointer = true;
 }
 const STICK_KEYS = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right' };
-$('stick').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { $('stick').setPointerCapture(e.pointerId); } catch { /* gone */ } stickStart(e); });
-$('stick').addEventListener('pointermove', (e) => stickMove(e));
-$('stick').addEventListener('pointerup', (e) => stickEnd(e));
-$('stick').addEventListener('pointercancel', (e) => stickEnd(e));
+$('dpad').addEventListener('pointerdown', (e) => {
+  e.preventDefault(); e.stopPropagation(); ac();
+  if (stick.id !== null) return;
+  if (e.pointerType === 'touch' && S.ctrl !== 'touch') setCtrl('touch', false, true);
+  try { $('dpad').setPointerCapture(e.pointerId); } catch { /* gone */ }
+  stick.id = e.pointerId;
+  padMove(e);
+});
+$('dpad').addEventListener('pointermove', padMove);
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('dpad').addEventListener(ev, stickEnd);
+$('dpad').addEventListener('contextmenu', (e) => e.preventDefault());
 
 // Touch: one finger moves and pushes, a second finger twists the spatula.
 const touches = new Map();
@@ -1175,10 +1172,15 @@ function twist() {
   return Math.atan2(b.y - a.y, b.x - a.x);
 }
 
+let swipe = null; // flower shop: a finger or button held on the canvas
 cv.addEventListener('pointermove', (e) => {
   pointerType = e.pointerType;
-  if (curGame() === 'mow') { stickMove(e); return; }
+  if (curGame() === 'mow') return;
   if (curGame() === 'flower') {
+    if (swipe && e.pointerId === swipe.id) {
+      if (!swipe.moved && Math.abs(e.clientX - swipe.x) > 12) { swipe.moved = true; swipe.last = e.clientX; }
+      if (swipe.moved) { flowerScene.slide(e.clientX - swipe.last); swipe.last = e.clientX; }
+    }
     flowerScene.hover = e.pointerType === 'touch' ? -1 : flowerScene.pick(e.clientX, e.clientY);
     cv.style.cursor = flowerScene.hover >= 0 ? 'pointer' : '';
     return;
@@ -1219,11 +1221,15 @@ cv.addEventListener('pointerdown', (e) => {
   }
   if (curGame() === 'mow') {
     if (e.pointerType === 'touch' && S.ctrl !== 'touch') setCtrl('touch', false, true);
-    if (stick.id === null && e.button !== 2) { try { cv.setPointerCapture(e.pointerId); } catch { /* gone */ } stickStart(e); }
     return;
   }
   if (e.pointerType === 'touch' && S.ctrl !== 'touch') setCtrl('touch', false, true);
-  if (curGame() === 'flower') { flowerTap(flowerScene.pick(e.clientX, e.clientY)); return; }
+  if (curGame() === 'flower') {
+    if (swipe) return;
+    try { cv.setPointerCapture(e.pointerId); } catch { /* gone */ }
+    swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, last: e.clientX, moved: false };
+    return;
+  }
   if (e.pointerType !== 'touch' && S.ctrl === 'touch' && !ctrlChosen) setCtrl('mouse', false, true);
 
   if (S.ctrl === 'trackpad') {
@@ -1268,7 +1274,13 @@ cv.addEventListener('pointerdown', (e) => {
   if (curGame() === 'golf') { S.golf.aim = { sx: e.clientX, sy: e.clientY }; S.input.gx = 0; S.input.gy = 0; }
 });
 const release = (e) => {
-  if (stick.id !== null && e.pointerId === stick.id) { stickEnd(e); return; }
+  if (swipe && e.pointerId === swipe.id) {
+    // A tap picks things up; a swipe only moved the shelf.
+    const { x, y, moved } = swipe;
+    swipe = null;
+    if (!moved && e.type === 'pointerup') flowerTap(flowerScene.pick(x, y));
+    return;
+  }
   const pr = press;
   press = null;
   const moved = pr ? Math.hypot(e.clientX - pr.x, e.clientY - pr.y) : 0;
@@ -1302,7 +1314,9 @@ cv.addEventListener('wheel', (e) => {
   const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
   const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit;
   manualRotAt = performance.now();
-  if (curGame() === 'puzzle') {
+  if (curGame() === 'flower') {
+    flowerScene.slide(-d * 0.8);
+  } else if (curGame() === 'puzzle') {
     wheelAcc += d;
     if (Math.abs(wheelAcc) > 80) { stepRotate(Math.sign(wheelAcc)); wheelAcc = 0; }
   } else if (curGame() === 'golf') {
@@ -1323,6 +1337,7 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'q' || k === 'e') manualRotAt = performance.now();
   if (curGame() === 'mow' && STICK_KEYS[k]) { e.preventDefault(); stick.keys.add(STICK_KEYS[k]); applyStick(); return; }
+  if (curGame() === 'flower' && (k === 'arrowleft' || k === 'arrowright')) { e.preventDefault(); flowerScene.page(k === 'arrowleft' ? -1 : 1); return; }
   if (curGame() === 'flower' && k === 'enter') { e.preventDefault(); if (!e.repeat) florist.act(ACT.give); return; }
   if (curGame() === 'flower' && k === 'backspace') { e.preventDefault(); $('flUndo').click(); return; }
   if (k === 'f' && (curGame() === 'zombie' || curGame() === 'mow')) { useWeapon(0); return; }
@@ -1760,7 +1775,7 @@ function frame(now) {
   renderZombieUI(w, now);
   florist.render(w);
   if (cv.style.cursor && (!w || w.mode !== 'flower')) cv.style.cursor = '';
-  $('stick').hidden = !(w && MODES[w.mode].ui.stick && S.phase === 'play');
+  $('dpad').hidden = !(w && MODES[w.mode].ui.stick && S.phase === 'play');
   requestAnimationFrame(frame);
 }
 
@@ -1785,14 +1800,14 @@ function updateInsets() {
   const order = $('order');
   if (!order.hidden) {
     // The order card sits right under the HUD (and the webcams on phones).
-    // On a phone held sideways it stands on the left instead, to save height.
-    const aside = vh < 500 && vw > vh * 1.3;
+    // On wide screens it stands on the left instead: height makes flowers big.
+    const aside = vw - left - right > 640 && vw > vh * 1.15;
     order.classList.toggle('aside', aside);
     const y = `${Math.round(top + 2)}px`, x = aside ? `${Math.round(left)}px` : `${Math.round((left + vw - right) / 2)}px`;
     if (order.style.top !== y) order.style.top = y;
     if (order.style.left !== x) order.style.left = x;
     order.style.maxWidth = `${Math.round(vw - left - right)}px`;
-    if (aside) left += order.offsetWidth + 6;
+    if (aside) left += order.offsetWidth + 10;
     else top += order.offsetHeight + 6;
   }
   const ins = renderer.inset;

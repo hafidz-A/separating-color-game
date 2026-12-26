@@ -1,7 +1,8 @@
 // 3D view for "Rangkai Bunga": a flower shop seen from the florist's side.
 // Buckets of flowers stand on steps in front, your bouquet grows on the work
 // table (paper on the left, ribbons on the right), customers wait behind it.
-// The steps re-arrange themselves to fit phones and wide screens alike.
+// The steps re-arrange themselves to fit any screen; buckets that don't fit are
+// reached by swiping the shelf.
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/three-addons/BufferGeometryUtils.js';
 import { ACT, FLOWERS, HUES, PAPERS, RIBBONS } from '../modes/flower.js';
@@ -67,6 +68,8 @@ export class FlowerScene {
     this.core = core;
     this.hd = usePack('flower', world, core);
     this.cols = 0;
+    this.scroll = this.goal = 0;
+    this.hint = -1;
     this.root = new THREE.Group();
     core.levelGroup.add(this.root);
     core.hemi.groundColor.set('#ffdccb'); // warm bounce light, so petals don't look grey underneath
@@ -77,7 +80,7 @@ export class FlowerScene {
     this.last = 0;
     this.thumbs = null;
     this.targets = [];
-    this.arrange(this.bestCols(core));
+    this.arrange(this.bestFit(core));
   }
 
   // One model: the Blender one, or its plain stand-in.
@@ -112,24 +115,30 @@ export class FlowerScene {
     return { x: r.left, y: r.top, w: Math.max(80, core.cw - r.left - r.right), h: Math.max(80, core.ch - r.top - r.bottom) };
   }
 
-  bestCols(core) {
+  // Big flowers first: 1-3 rows of buckets as large as the height allows, as
+  // many columns as fit the width. The rest is a swipe away.
+  bestFit(core) {
     const r = this.rect(core), n = this.world.kinds;
-    let best = 6, score = 0;
-    for (let c = 4; c <= 12; c++) {
-      const rows = Math.ceil(n / c);
-      const s = Math.min(r.w / (Math.max(c, 4.6) * CELL + 6), r.h / (rows * 34 + 78)) - (rows * c - n) * 0.02;
-      if (s > score) { score = s; best = c; }
+    let best = null;
+    for (let rows = r.h < 330 ? 1 : 2; rows <= 3; rows++) {
+      const s = Math.min(r.h / (rows * 34 + 70), r.w / 126); // pixels per unit
+      const cols = Math.min(Math.ceil(n / rows), Math.max(4, Math.floor(r.w / s / CELL)));
+      const all = rows * cols >= n && s * CELL >= 60; // nicer when nothing is hidden, unless that makes it tiny
+      const score = s * s * Math.sqrt(Math.min(n, rows * cols)) * (all ? 1.25 : 1);
+      if (!best || score > best.score) best = { rows, cols, score };
     }
     return best;
   }
 
-  arrange(cols) {
+  arrange({ rows, cols }) {
     const n = this.world.kinds, root = this.root, core = this.core;
     this.cols = cols;
+    this.rows = rows;
+    this.maxScroll = Math.max(0, Math.ceil(n / rows) - cols) * CELL;
+    this.scroll = this.goal = Math.min(this.goal, this.maxScroll);
     root.clear();
     for (const p of this.people.values()) root.add(p.root);
     for (const b of this.bouquets.values()) root.add(b.group);
-    const rows = this.rows = Math.ceil(n / cols);
     const w = this.width = Math.max(cols * CELL, 124) + 6;
     root.position.set(0, -38, rows * DEPTH / 2 + 45);
     const yT = this.yT = rows * RISE, zT = this.zT = -rows * DEPTH - 12;
@@ -169,7 +178,7 @@ export class FlowerScene {
     }
     // more greenery beside the buckets, for wide screens
     for (const e of [-1, 1]) {
-      for (let r = 0; r <= rows; r++) for (let k = 0; k < (core.cw > core.ch ? 4 : 1); k++) pots.push([e * (w / 2 + 18 + k * 34 + (r % 2) * 15), r * RISE, r < rows ? -r * DEPTH : zT - 2, 0.85 + ((r * 3 + k * 5) % 4) * 0.07]);
+      for (let r = this.maxScroll ? rows : 0; r <= rows; r++) for (let k = 0; k < (core.cw > core.ch ? 4 : 1); k++) pots.push([e * (w / 2 + 18 + k * 34 + (r % 2) * 15), r * RISE, r < rows ? -r * DEPTH : zT - 2, 0.85 + ((r * 3 + k * 5) % 4) * 0.07]);
     }
     const green = this.hd ? makeInstanced('flower', 'plant', pots.length) : null;
     if (green) {
@@ -187,19 +196,25 @@ export class FlowerScene {
     bm.material = classMaterial('#ffffff', { roughness: 0.32, metalness: 0.15 });
     const m4 = new THREE.Matrix4(), col = new THREE.Color();
     for (let i = 0; i < n; i++) {
-      // Newer kinds go on the higher steps.
-      const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols);
-      const x = ((i % cols) - (inRow - 1) / 2) * CELL, y = r * RISE, z = -r * DEPTH;
+      const r = i % rows, x = (Math.floor(i / rows) - (cols - 1) / 2) * CELL, y = r * RISE, z = -r * DEPTH;
       this.spots.push(V(x, y, z));
       bm.setMatrixAt(i, m4.makeTranslation(x, y, z));
       bm.setColorAt(i, col.set(BUCKET[(i + r) % BUCKET.length]));
     }
-    root.add(bm);
-    root.add(this.nameTags(n));
+    // Buckets and tags slide sideways together; the flowers follow in update().
+    this.shelf = new THREE.Group();
+    this.shelf.add(bm, this.nameTags(n));
+    root.add(this.shelf);
     // Heads and stems: 3 per bucket, the rest for bouquets. The petals' own
     // shading is baked in; skipping their real shadows halves the work.
     this.heads = [];
     for (let i = 0; i < n; i++) { const h = this.instanced(`f${i}`, 3 + 70, 'sheet'); h.castShadow = false; root.add(h); this.heads.push(h); }
+    // Show every kind about equally big in its bucket, whatever its real size.
+    this.fit = this.heads.map((h) => {
+      h.geometry.computeBoundingBox();
+      const b = h.geometry.boundingBox;
+      return Math.min(1.6, 11.6 / Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z), 25 / b.max.y);
+    });
     this.stems = this.instanced('stem', n * 3 + 160, 'sheet');
     root.add(this.stems);
 
@@ -237,11 +252,12 @@ export class FlowerScene {
       const x = (i % per) * cw, y = Math.floor(i / per) * ch;
       g.fillStyle = '#ffffff';
       g.beginPath(); g.roundRect(x + 4, y + 4, cw - 8, ch - 8, 22); g.fill();
+      const label = FLOWERS[i].tag || FLOWERS[i].name;
       let size = 46;
-      do { g.font = `600 ${size}px Fredoka, "Segoe UI", sans-serif`; size -= 2; } while (g.measureText(FLOWERS[i].name).width > cw - 32);
+      do { g.font = `600 ${size}px Fredoka, "Segoe UI", sans-serif`; size -= 2; } while (g.measureText(label).width > cw - 32);
       g.fillStyle = '#3a2a5e'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(FLOWERS[i].name, x + cw / 2, y + ch / 2 + 2);
-      const p = new THREE.PlaneGeometry(22, 6.2);
+      g.fillText(label, x + cw / 2, y + ch / 2 + 2);
+      const p = new THREE.PlaneGeometry(24.5, 6.9);
       const uv = p.attributes.uv;
       for (let k = 0; k < 4; k++) uv.setXY(k, (x + uv.getX(k) * cw) / c.width, 1 - (y + (1 - uv.getY(k)) * ch) / c.height);
       const s = this.spots[i];
@@ -257,15 +273,15 @@ export class FlowerScene {
   // ---- camera: always frame the whole shop between the HUD and the bar ----
   controlsCamera(world, view, core) {
     const r = this.rect(core);
-    const cols = this.bestCols(core);
-    if (cols !== this.cols) this.arrange(cols);
-    const key = [cols, core.cw, core.ch, r.x, r.y, r.w, r.h].map(Math.round).join();
+    const fit = this.bestFit(core), cols = fit.cols;
+    if (cols !== this.cols || fit.rows !== this.rows) this.arrange(fit);
+    const key = [cols, fit.rows, core.cw, core.ch, r.x, r.y, r.w, r.h].map(Math.round).join();
     if (key === this.fitKey && core.camera.fov === 24) return true;
     this.fitKey = key;
     core.setFov(24);
     const cam = core.camera, o = this.root.position, w = this.width / 2;
     const pts = [];
-    for (const s of [-w, w]) pts.push(V(s, -2, 11), V(s, 20, 0), V(s, this.yT, this.zT), V(s * 0.8, this.yT + 64, this.zT - 46));
+    for (const s of [-w, w]) pts.push(V(s, -2, 11), V(s, 20, 0), V(s, this.yT, this.zT), V(s * 0.8, this.yT + 60, this.zT - 46));
     for (const p of pts) p.add(o);
     const dir = V(0, Math.sin(EL), Math.cos(EL)), up = V(0, Math.cos(EL), -Math.sin(EL)), q = V(), aim = V(0, 0, 0);
     let D = 700;
@@ -289,6 +305,28 @@ export class FlowerScene {
     cam.updateMatrixWorld();
     return true;
   }
+
+  // ---- sliding the shelf ----
+  get unit() { return Math.max(0.1, this.screen(V(0, 20, 0)).u); } // pixels per unit
+  slide(px) { this.goal = this.scroll = Math.max(0, Math.min(this.maxScroll, this.scroll - px / this.unit)); }
+  page(dir) { this.goal = Math.max(0, Math.min(this.maxScroll, this.goal + dir * Math.max(1, this.cols - 1) * CELL)); }
+  // Brings bucket `i` into view.
+  show(i) {
+    const s = this.spots && this.spots[i];
+    if (!s) return;
+    const room = (this.cols - 1) / 2 * CELL + 1;
+    if (Math.abs(s.x - this.goal) > room) this.goal = Math.max(0, Math.min(this.maxScroll, s.x));
+  }
+
+  // Where the ◀ ▶ buttons go, in pixels.
+  shelfAt() {
+    const r = this.rect(this.core), y = this.screen(V(0, (this.rows - 1) * RISE / 2 + 14, -(this.rows - 1) * DEPTH / 2)).y;
+    return { y: Math.round(y), left: Math.round(r.x), right: Math.round(r.x + r.w) };
+  }
+
+  // Makes one thing hop for a moment ("here it is!").
+  wink(act) { this.hint = act; this.hintEnd = performance.now() + 2600; if (act < ACT.paper) this.show(act); }
+  isPointed(act) { return this.point === act || (this.hint === act && performance.now() < this.hintEnd); }
 
   // ---- picking: what did the player tap? Returns an action number or -1 ----
   screen(p) {
@@ -362,7 +400,7 @@ export class FlowerScene {
         const t = 1 - (1 - it.fly) * (1 - it.fly);
         const from = this.spots[it.f];
         if (from) {
-          p.lerpVectors(V(from.x, from.y + 26, from.z), tip, t);
+          p.lerpVectors(V(from.x - this.scroll, from.y + 26, from.z), tip, t);
           p.y += Math.sin(t * Math.PI) * 18;
           p.z += Math.sin(t * Math.PI) * 16;
         }
@@ -430,21 +468,27 @@ export class FlowerScene {
     const { yT, zT } = this;
 
     // flowers waiting in their buckets
+    this.scroll += (this.goal - this.scroll) * Math.min(1, dt * 9);
+    this.shelf.position.x = -this.scroll;
+    const seen = this.rect(core).w / this.unit / 2 + CELL;
+    const lift = this.lift = this.lift || [];
     this.spots.forEach((sp, i) => {
-      const lift = this.lift = this.lift || [];
-      const want = this.hover === i || this.point === i ? 1 : 0;
-      lift[i] = (lift[i] || 0) + (want - (lift[i] || 0)) * Math.min(1, dt * 12);
-      const up = lift[i] * 3 + (this.point === i ? Math.abs(Math.sin(now / 220)) * 3 : 0);
+      const sx = sp.x - this.scroll;
+      if (Math.abs(sx) > Math.max(seen, this.width / 2)) return; // slid out of sight
+      const hop = this.isPointed(i);
+      lift[i] = (lift[i] || 0) + ((this.hover === i || hop ? 1 : 0) - (lift[i] || 0)) * Math.min(1, dt * 12);
+      const up = lift[i] * 2.5 + (hop ? Math.abs(Math.sin(now / 220)) * 4 : 0);
+      // One big bloom in front, two smaller ones behind it.
       for (let k = 0; k < 3; k++) {
-        const x = [-5.6, 5.6, 0][k], z = [2.4, 2.4, -4.4][k], y = [19, 19.6, 24.5][k] - (SINK[i] || 0);
-        E.set(LEAN[i] + Math.sin(now / 1300 + i + k) * 0.03, 0, -x * 0.045 + Math.sin(now / 1700 + i * 2 + k) * 0.03);
+        const x = [0, -7, 7][k], z = [5, -4, -4][k], y = [20, 25, 25.6][k] - (SINK[i] || 0) * (k ? 1 : 1.2);
+        E.set(LEAN[i] + Math.sin(now / 1300 + i + k) * 0.03, 0, -x * 0.03 + Math.sin(now / 1700 + i * 2 + k) * 0.03);
         Q.setFromEuler(E);
-        P.set(sp.x + x, sp.y + y + up, sp.z + z);
+        P.set(sx + x, sp.y + y + up, sp.z + z);
         this.put(this.stems, P, Q.clone().setFromEuler(new THREE.Euler(0.12, k * 2, -x * 0.02)), s1.set(1, 0.6, 1));
-        Q.multiply(new THREE.Quaternion().setFromAxisAngle(UP, k * 2.1 + i));
-        this.put(this.heads[i], P, Q, s1.setScalar((0.8 + 0.06 * k) * (1 + lift[i] * 0.12)));
+        Q.multiply(new THREE.Quaternion().setFromAxisAngle(UP, k * 2.1 + (k ? i : 0)));
+        this.put(this.heads[i], P, Q, s1.setScalar(this.fit[i] * (k ? 0.68 : 1) * (1 + lift[i] * 0.1)));
       }
-      this.targets.push({ act: i, at: V(sp.x, sp.y + 17, sp.z + 4), w: CELL / 2, h: 17 });
+      this.targets.push({ act: i, at: V(sx, sp.y + 17, sp.z + 4), w: CELL / 2, h: 17 });
     });
 
     // customers
@@ -465,7 +509,7 @@ export class FlowerScene {
       const joy = c.gone && !go ? Math.abs(Math.sin(now / 150)) * 6 : 0;
       const shake = world.time - c.no < 0.9 && c.no ? Math.sin(now / 55) * 0.35 : 0;
       const mine = me && me.target === c.id && !c.gone;
-      p.root.position.set(x, yT + 10 + (walking ? Math.abs(st) * 2 : joy) + (mine ? Math.abs(Math.sin(now / 420)) * 0.8 : 0), zT - 46);
+      p.root.position.set(x, yT + 8 + (walking ? Math.abs(st) * 2 : joy) + (mine ? Math.abs(Math.sin(now / 420)) * 0.8 : 0), zT - 46);
       p.root.scale.setScalar(size);
       p.root.rotation.set(0, walking ? (come < 1 ? -0.9 : -0.9) : 0, walking ? st * 0.06 : 0);
       parts.head.rotation.set(c.gone && !go ? 0.15 : 0.05 + Math.sin(now / 1500 + c.id) * 0.03, shake + Math.sin(now / 2100 + c.id * 2) * 0.12, Math.sin(now / 1800 + c.id) * 0.04);
@@ -516,9 +560,9 @@ export class FlowerScene {
     for (const [list, sel, from] of [[this.papers, me ? me.paper : -1, ACT.paper], [this.ribbons, me ? me.ribbon : -1, ACT.ribbon]]) {
       const w = list.length > 3 ? 10 : 17;
       list.forEach((it, i) => {
-        const on = sel === i || this.hover === from + i || this.point === from + i;
+        const on = sel === i || this.hover === from + i || this.isPointed(from + i);
         it.k = (it.k || 0) + ((on ? 1 : 0) - (it.k || 0)) * Math.min(1, dt * 12);
-        it.o.position.y = it.y0 + it.k * 1.6 + (this.point === from + i ? Math.abs(Math.sin(now / 220)) * 2.4 : 0);
+        it.o.position.y = it.y0 + it.k * 1.6 + (this.isPointed(from + i) ? Math.abs(Math.sin(now / 220)) * 2.4 : 0);
         this.targets.push({ act: from + i, at: it.at, w, h: 7.4 });
       });
     }

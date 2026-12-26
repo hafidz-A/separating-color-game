@@ -13,7 +13,7 @@ export const FLOWERS = [
   { name: 'Krisan', hue: 'kuning' }, { name: 'Anyelir', hue: 'pink' }, { name: 'Dafodil', hue: 'kuning' },
   { name: 'Kamboja', hue: 'putih' }, { name: 'Dahlia', hue: 'merah' }, { name: 'Poppy', hue: 'merah' },
   { name: 'Melati', hue: 'putih' }, { name: 'Sakura', hue: 'pink' }, { name: 'Teratai', hue: 'pink' },
-  { name: 'Kembang Sepatu', hue: 'merah' }, { name: 'Ranunkulus', hue: 'oranye' }, { name: 'Cenderawasih', hue: 'oranye' },
+  { name: 'Kembang Sepatu', tag: 'Kb. Sepatu', hue: 'merah' }, { name: 'Ranunkulus', hue: 'oranye' }, { name: 'Cenderawasih', hue: 'oranye' },
 ];
 export const HUES = { merah: '#e8344a', pink: '#ff8dbb', kuning: '#ffc928', putih: '#ffffff', ungu: '#9a6be0', oranye: '#ff9233', biru: '#7fb2f5' };
 export const PAPERS = [
@@ -271,9 +271,9 @@ export default {
   ui: { tools: false, rotate: false, view: false, buttons: true },
   hint: 'Ketuk bunga sesuai kartu pesanan → pilih kertas → pilih pita → Serahkan',
   hints: {
-    mouse: 'Klik bunga di ember sesuai pesanan → klik kertas → klik pita → Serahkan (Enter) · Klik bunga di buket = kembalikan',
-    trackpad: 'Klik bunga di ember sesuai pesanan → klik kertas → klik pita → Serahkan (Enter) · Klik bunga di buket = kembalikan',
-    touch: 'Ketuk bunga di ember sesuai pesanan → ketuk kertas → ketuk pita → Serahkan · Ketuk bunga di buket = kembalikan',
+    mouse: 'Klik bunga di ember sesuai pesanan → klik kertas → klik pita → Serahkan (Enter) · Bunga lain: scroll / ◀ ▶',
+    trackpad: 'Klik bunga di ember sesuai pesanan → klik kertas → klik pita → Serahkan (Enter) · Bunga lain: scroll / ◀ ▶',
+    touch: 'Ketuk bunga di ember sesuai pesanan → ketuk kertas → ketuk pita → Serahkan · Geser rak = bunga lain',
   },
   makeDef,
   create: (def) => new FlowerWorld(def),
