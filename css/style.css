@@ -577,12 +577,16 @@ body[data-game='flower'] .count { text-shadow: 0 3px 0 #d9548c, 0 -2px 0 #d9548c
 #order.aside .od-extra { position: static; transform: none; width: auto; margin-top: 4px; }
 #order.aside .coach { align-self: stretch; }
 @media (max-height: 520px) {
-  #order.aside { width: 236px; max-height: calc(100vh - 66px); }
+  #order.aside { width: 236px; max-height: calc(100vh - 80px); }
+  #order.aside.teaching .od-head { display: none; }
+  body[data-game='flower']:has(#order.aside) #bar { left: 246px; } /* beside the card, not under it */
   #order.aside .od-why { display: none; }
   #order.aside .od-item { flex: 0 0 66px; }
   #order.aside .od-item img { width: 34px; height: 34px; }
   #order.aside .od-dot { width: 24px; height: 24px; margin: 5px; }
-  #order.aside .coach { font-size: 13px; }
+  /* on top, so its buttons are always on screen */
+  #order.aside .coach { font-size: 13px; order: -1; position: sticky; top: 0; z-index: 1; padding: 5px 9px; gap: 3px 6px; }
+  #order.aside .co-b button { padding: 4px 12px; }
 }
 .shelf-btn {
   position: fixed; z-index: 5; width: 44px; height: 64px; margin-top: -32px; border: 2px solid #fff; border-radius: 16px; background: rgba(255, 255, 255, 0.88); color: var(--pink-deep);

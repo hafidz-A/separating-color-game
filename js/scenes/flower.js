@@ -120,7 +120,7 @@ export class FlowerScene {
   bestFit(core) {
     const r = this.rect(core), n = this.world.kinds;
     let best = null;
-    for (let rows = r.h < 330 ? 1 : 2; rows <= 3; rows++) {
+    for (let rows = r.h < 330 && r.w > r.h * 1.6 ? 1 : 2; rows <= 3; rows++) { // one row: phone held sideways
       const s = Math.min(r.h / (rows * 34 + 70), r.w / 126); // pixels per unit
       const cols = Math.min(Math.ceil(n / rows), Math.max(4, Math.floor(r.w / s / CELL)));
       const all = rows * cols >= n && s * CELL >= 60; // nicer when nothing is hidden, unless that makes it tiny

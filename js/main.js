@@ -714,7 +714,7 @@ function startSolo(level) {
 }
 
 function portraitHint() {
-  if (matchMedia('(pointer: coarse)').matches) toast('1 jari = dorong · 2 jari = putar spatula ✌️', 4000);
+  if (curGame() === 'pill' && matchMedia('(pointer: coarse)').matches) toast('1 jari = dorong · 2 jari = putar spatula ✌️', 4000);
 }
 
 async function startHost(level) {
@@ -1225,9 +1225,9 @@ cv.addEventListener('pointerdown', (e) => {
   }
   if (e.pointerType === 'touch' && S.ctrl !== 'touch') setCtrl('touch', false, true);
   if (curGame() === 'flower') {
-    if (swipe) return;
+    if (swipe && !e.isPrimary) return; // second finger
     try { cv.setPointerCapture(e.pointerId); } catch { /* gone */ }
-    swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, last: e.clientX, moved: false };
+    swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, last: e.clientX, moved: false, act: flowerScene.pick(e.clientX, e.clientY) };
     return;
   }
   if (e.pointerType !== 'touch' && S.ctrl === 'touch' && !ctrlChosen) setCtrl('mouse', false, true);
@@ -1276,9 +1276,11 @@ cv.addEventListener('pointerdown', (e) => {
 const release = (e) => {
   if (swipe && e.pointerId === swipe.id) {
     // A tap picks things up; a swipe only moved the shelf.
-    const { x, y, moved } = swipe;
+    // It counts for what was under the finger when it came down: the shelf may
+    // still be gliding.
+    const { act, moved } = swipe;
     swipe = null;
-    if (!moved && e.type === 'pointerup') flowerTap(flowerScene.pick(x, y));
+    if (!moved && e.type === 'pointerup') flowerTap(act);
     return;
   }
   const pr = press;

@@ -125,16 +125,19 @@ export function makeFlorist({ S, scene, send, store, toast }) {
     return { n: 5, text: 'Cantik banget! Tekan 💐 Serahkan.', give: true };
   }
 
+  let shown = '';
   function renderCoach(w, p) {
     const st = tutorial ? step(w, p) : null;
     scene.point = st && st.act != null ? st.act : -1;
+    // Bring the bucket into view, again when the shelf was laid out anew.
+    const want = scene.point >= 0 && scene.point < ACT.paper ? `${scene.point}|${scene.cols}|${scene.rows}` : '';
+    if (want !== shown) { shown = want; if (want) scene.show(scene.point); }
     const k = st ? st.text : '';
     if (k !== coachKey) {
       coachKey = k;
       coach.textContent = '';
       coach.hidden = !st;
       box.classList.toggle('teaching', !!st);
-      if (st && st.act != null && st.act < ACT.paper) scene.show(st.act);
       if (st) {
         coach.append(el('span', 'co-n', st.n ? `${st.n}/5` : '👩‍🌾'), el('p', '', st.text));
         const bs = el('div', 'co-b');
