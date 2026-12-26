@@ -113,6 +113,7 @@ export class MowScene {
     const trunkMat = toyMaterial('#a97c50', { clearcoat: 0 });
     const flowerCols = ['#ff6f91', '#ffd84d', '#c28bff', '#ff9a4d', '#ffffff'].map((c) => toyMaterial(c));
     this.giftMeshes = new Map();
+    this.gnomes = new Map();
     this.ducks = [];
     this.hdLeaf = [classMaterial('#5fc46a', { roughness: 0.8 }), classMaterial('#ffb3c8', { roughness: 0.8 })];
     const flowers = [];
@@ -149,6 +150,7 @@ export class MowScene {
         gift.position.y = 56;
         grp.add(gift);
         this.giftMeshes.set(i, gift);
+        this.gnomes.set(i, { grp });
         grp.position.set(X(o.x), 0, Z(o.y));
       } else if (o.t === 'bed') {
         const box = new THREE.Mesh(new THREE.BoxGeometry(o.w, 10, o.h), toyMaterial('#c98f5f', { clearcoat: 0 }));
@@ -257,7 +259,9 @@ export class MowScene {
       t.rotation.y = i * 1.9;
       grp.add(t);
     } else if (o.t === 'gnome') {
-      grp.add(makeModel('mow', 'gnome').root);
+      const gnome = makeModel('mow', 'gnome');
+      grp.add(gnome.root);
+      this.gnomes.set(i, { grp, parts: gnome.parts });
       const gift = makeModel('mow', 'gift').root;
       grp.add(gift);
       this.giftMeshes.set(i, gift);
@@ -451,6 +455,27 @@ export class MowScene {
     P.head.position.y = 35 + (Math.abs(m.v) > 8 ? Math.sin(now / 45 + m.pid) * 0.35 : Math.sin(now / 600) * 0.3);
   }
 
+  // Gnomes waddle about, arms up under their gift; without one they swing
+  // their arms, or wave while standing still.
+  walkGnome(o, g, hasGift, dt, now) {
+    o.k = (o.k || 0) + ((g.walk ? 1 : 0) - (o.k || 0)) * Math.min(1, dt * 9);
+    o.t = (o.t || g.i * 2) + dt * (g.walk === 2 ? 20 : 10.5);
+    const s = Math.sin(o.t) * o.k;
+    o.grp.position.set(this.X(g.rx), Math.abs(Math.cos(o.t)) * o.k * 2.6, this.Z(g.ry));
+    // The simple fallback gnome faces the other way.
+    o.grp.rotation.set(0, Math.PI / 2 - g.ra + (o.parts ? 0 : Math.PI), s * 0.09);
+    const P = o.parts;
+    if (!P) return;
+    P.legL.rotation.x = s * 0.75;
+    P.legR.rotation.x = -s * 0.75;
+    P.head.rotation.set(0, (1 - o.k) * Math.sin(now / 700 + g.i) * 0.55, -s * 0.08);
+    const up = o.up = (o.up ?? 1) + ((hasGift ? 1 : 0) - (o.up ?? 1)) * Math.min(1, dt * 7);
+    const wave = (1 - o.k) * (1 - up);
+    P.armL.rotation.x = (1 - up) * 2.5 + s * 0.7 * (1 - up);
+    P.armR.rotation.x = (1 - up) * 2.5 * (1 - wave) - s * 0.7 * (1 - up);
+    P.armR.rotation.z = wave * Math.sin(now / 130) * 0.35;
+  }
+
   controlsCamera(world, view, core, now) {
     const me = world.mowers.get(view.myId);
     const dt = Math.min(0.1, (now - (this.lastCamT || now)) / 1000);
@@ -539,10 +564,14 @@ export class MowScene {
       this.bits.push({ b, life: 0.4, v: new THREE.Vector3((Math.random() - 0.5) * 40, 50, (Math.random() - 0.5) * 40) });
     }
 
+    for (const g of world.gnomes.values()) {
+      const o = this.gnomes.get(g.i);
+      if (o) this.walkGnome(o, g, world.gifts.has(g.i), dt, now);
+    }
     // Gifts on gnomes bob and spin until someone collects them.
     for (const [i, gift] of this.giftMeshes) {
       gift.visible = world.gifts.has(i);
-      gift.position.y = (this.hd ? 70 : 56) + Math.sin(now / 300 + i) * 3;
+      gift.position.y = (this.hd ? 64 : 56) + Math.sin(now / 300 + i) * 3;
       gift.rotation.y = now / 600 + i;
     }
     for (const { duck, r } of this.ducks) {

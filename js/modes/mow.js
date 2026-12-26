@@ -15,6 +15,7 @@ const COW_SPEED = 85; // tuned so a cow cuts about half as fast as a mower
 const BOOST_TIME = 5; // seconds of extra speed from a ⚡ pickup
 const BOOST_MUL = 1.7;
 const ITEM_MAX = 3;
+const GNOME_SPEED = 42; // a gnome's stroll
 
 export function makeDef(n, seed) {
   const rng = mulberry32(seed * 101 + n * 31);
@@ -50,7 +51,7 @@ export function makeDef(n, seed) {
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const x = PAD + (c + 0.5) * CELL, y = PAD + (r + 0.5) * CELL;
-      const blocked = obs.some((o) => (o.w
+      const blocked = obs.some((o) => o.t !== 'gnome' && (o.w // gnomes walk about
         ? x > o.x - 6 && x < o.x + o.w + 6 && y > o.y - 6 && y < o.y + o.h + 6
         : Math.hypot(x - o.x, y - o.y) < o.r + 6))
         || (x > patio.x && x < patio.x + patio.w && y > patio.y);
@@ -80,7 +81,7 @@ class MowWorld {
   constructor(def) {
     this.mode = 'mow';
     this.def = def;
-    Object.assign(this, { n: def.n, W: def.W, H: def.H, cols: def.cols, rows: def.rows, pad: def.pad, obs: def.obs, patio: def.patio, regrow: def.regrow });
+    Object.assign(this, { n: def.n, W: def.W, H: def.H, cols: def.cols, rows: def.rows, pad: def.pad, obs: def.obs.map((o) => ({ ...o })), patio: def.patio, regrow: def.regrow });
     this.time = def.time || 0;
     this.grass = Uint8Array.from(String(def.grass), (ch) => +ch);
     this.total = 0;
@@ -101,6 +102,10 @@ class MowWorld {
     this.boostT = 3;
     // Gnomes that still hold a cow for whoever bumps into them.
     this.gifts = new Set(def.obs.map((o, i) => (o.t === 'gnome' && o.gift ? i : -1)).filter((i) => i >= 0));
+    this.gnomes = new Map(); // index in obs -> the walking gnome
+    this.obs.forEach((o, i) => {
+      if (o.t === 'gnome') this.gnomes.set(i, { i, x: o.x, y: o.y, a: Math.PI / 2, rx: o.x, ry: o.y, ra: Math.PI / 2, v: 0, walk: 0, tx: null, ty: null, wait: 0.5 + (i % 4) * 0.6, giveUp: 0 });
+    });
     for (const [pid, x, y, a] of def.mowers || []) this.join(pid, x, y, a);
   }
 
@@ -146,6 +151,7 @@ class MowWorld {
     m.x = Math.max(this.pad + R, Math.min(this.W - this.pad - R, m.x));
     m.y = Math.max(this.pad + R, Math.min(this.H - this.pad - R, m.y));
     for (const o of this.obs) {
+      if (o.t === 'gnome') continue; // they get nudged aside instead, see stepGnomes
       if (o.w) {
         const qx = Math.max(o.x, Math.min(o.x + o.w, m.x)), qy = Math.max(o.y, Math.min(o.y + o.h, m.y));
         const d = Math.hypot(m.x - qx, m.y - qy);
@@ -166,6 +172,55 @@ class MowWorld {
       this.gifts.delete(i);
       m.inv.push('cow');
       this.events.push({ k: 'drop', by: m.pid, w: 'cow', x: o.x, y: o.y });
+    }
+  }
+
+  // Gnomes stroll from spot to spot, stop to look around, and hop out of a
+  // mower's way (after handing over their gift they dodge early).
+  stepGnomes(dt, ms) {
+    for (const g of this.gnomes.values()) {
+      let near = null, nd = Infinity;
+      for (const m of ms) { const d = Math.hypot(m.x - g.x, m.y - g.y); if (d < nd) { nd = d; near = m; } }
+      const dodge = near && !this.gifts.has(g.i) && nd < 62 && Math.abs(near.v) > 20;
+      if (dodge) {
+        const side = Math.cos(near.a) * (g.y - near.y) - Math.sin(near.a) * (g.x - near.x) >= 0 ? 1 : -1;
+        const a = near.a + side * Math.PI / 2;
+        g.tx = g.x + Math.cos(a) * 70; g.ty = g.y + Math.sin(a) * 70;
+        g.wait = 0; g.giveUp = 1;
+      } else if (g.wait > 0) {
+        g.wait -= dt;
+      } else if (g.tx == null) {
+        for (let k = 0; k < 20 && g.tx == null; k++) {
+          const a = this.rng() * Math.PI * 2, d = 90 + this.rng() * 220;
+          const x = g.x + Math.cos(a) * d, y = g.y + Math.sin(a) * d;
+          const c = this.cellAt(x, y);
+          if (c >= 0 && this.grass[c] !== 9) { g.tx = x; g.ty = y; g.giveUp = d / GNOME_SPEED + 1.5; }
+        }
+        if (g.tx == null) g.wait = 0.5;
+      }
+      g.walk = 0;
+      if (g.tx != null && g.wait <= 0) {
+        g.giveUp -= dt;
+        const want = Math.atan2(g.ty - g.y, g.tx - g.x);
+        const da = Math.atan2(Math.sin(want - g.a), Math.cos(want - g.a));
+        const turn = (dodge ? 14 : 4.5) * dt;
+        g.a += Math.max(-turn, Math.min(turn, da));
+        const sp = GNOME_SPEED * (dodge ? 2.4 : 1) * (Math.abs(da) > 1 ? 0.25 : 1);
+        g.x += Math.cos(g.a) * sp * dt;
+        g.y += Math.sin(g.a) * sp * dt;
+        g.walk = dodge ? 2 : 1;
+        if (Math.hypot(g.tx - g.x, g.ty - g.y) < 8 || g.giveUp <= 0) {
+          g.tx = g.ty = null;
+          g.wait = this.rng() < 0.45 ? 0.8 + this.rng() * 1.8 : 0;
+        }
+      }
+      const o = this.obs[g.i];
+      for (const m of ms) {
+        const dx = g.x - m.x, dy = g.y - m.y, d = Math.hypot(dx, dy), min = o.r + MOWER_R;
+        if (d < min && d > 1e-6) { g.x += dx / d * (min - d); g.y += dy / d * (min - d); }
+      }
+      this.collide(g, 10);
+      o.x = g.rx = g.x; o.y = g.ry = g.y; g.ra = g.a;
     }
   }
 
@@ -290,6 +345,8 @@ class MowWorld {
       cow.rx = cow.x; cow.ry = cow.y; cow.ra = cow.a;
     }
 
+    this.stepGnomes(dt, ms);
+
     // Mowers bump each other gently.
     for (let i = 0; i < ms.length; i++) for (let j = i + 1; j < ms.length; j++) {
       const a = ms[i], b = ms[j];
@@ -322,7 +379,7 @@ class MowWorld {
   describe() {
     return {
       ...this.def, time: this.time, grass: Array.from(this.grass).join(''),
-      obs: this.obs.map((o, i) => (o.t === 'gnome' ? { ...o, gift: this.gifts.has(i) ? 1 : 0 } : o)),
+      obs: this.obs.map((o, i) => (o.t === 'gnome' ? { ...o, x: Math.round(o.x), y: Math.round(o.y), gift: this.gifts.has(i) ? 1 : 0 } : o)),
       mowers: [...this.mowers.values()].map((m) => [m.pid, Math.round(m.x), Math.round(m.y), +m.a.toFixed(2)]),
     };
   }
@@ -339,7 +396,9 @@ class MowWorld {
     for (const m of this.mowers.values()) iv.push(m.pid, m.inv.length);
     const bs = [];
     for (const b of this.boosts.values()) bs.push(b.id, Math.round(b.x), Math.round(b.y));
-    return { mw, gc, cut: this.cut, cw, gf: [...this.gifts], iv, bs };
+    const gn = [];
+    for (const g of this.gnomes.values()) gn.push(g.i, Math.round(g.x * 2), Math.round(g.y * 2), Math.round(g.a * 100), g.walk);
+    return { mw, gc, cut: this.cut, cw, gf: [...this.gifts], iv, bs, gn };
   }
 
   applySnapshot(msg) {
@@ -353,6 +412,12 @@ class MowWorld {
     if (Array.isArray(msg.bs)) {
       this.boosts = new Map();
       for (let i = 0; i + 2 < msg.bs.length; i += 3) this.boosts.set(msg.bs[i], { id: msg.bs[i], x: msg.bs[i + 1], y: msg.bs[i + 2] });
+    }
+    if (Array.isArray(msg.gn)) {
+      for (let i = 0; i + 4 < msg.gn.length; i += 5) {
+        const g = this.gnomes.get(msg.gn[i]);
+        if (g) { g.x = msg.gn[i + 1] / 2; g.y = msg.gn[i + 2] / 2; g.a = msg.gn[i + 3] / 100; g.walk = msg.gn[i + 4] | 0; }
+      }
     }
     if (Array.isArray(msg.gf)) this.gifts = new Set(msg.gf.filter((i) => this.obs[i] && this.obs[i].t === 'gnome'));
     if (Array.isArray(msg.cw)) {
@@ -404,7 +469,7 @@ class MowWorld {
 
   clientTick(dt) {
     const k = 1 - Math.exp(-dt * 14);
-    for (const c of this.cows.values()) {
+    for (const c of [...this.cows.values(), ...this.gnomes.values()]) {
       c.rx += (c.x - c.rx) * k; c.ry += (c.y - c.ry) * k;
       let da = c.a - c.ra;
       while (da > Math.PI) da -= Math.PI * 2;
@@ -428,9 +493,9 @@ export default {
   ui: { tools: false, rotate: false, view: true, stick: true, items: true },
   hint: 'Gerakkan analog: atas = maju, bawah = mundur, kiri/kanan = belok. Lewati rumput tinggi untuk memotongnya',
   hints: {
-    mouse: 'WASD / panah atau klik-tahan lalu geser: atas = maju, kiri/kanan = belok · Lewati ⚡ = ngebut · Tabrak kurcaci 🎁 = dapat 🐄, klik ikonnya / F = sapi bantu memotong',
-    trackpad: 'WASD / panah atau klik-tahan lalu geser: atas = maju, kiri/kanan = belok · Tabrak kurcaci 🎁 = dapat 🐄, klik ikonnya / F = sapi bantu memotong',
-    touch: 'Taruh jempol di mana saja lalu geser: atas = maju, kiri/kanan = belok · Lewati ⚡ = ngebut · Tabrak kurcaci 🎁 = dapat 🐄, ketuk ikonnya = sapi bantu memotong',
+    mouse: 'WASD / panah atau klik-tahan lalu geser: atas = maju, kiri/kanan = belok · Lewati ⚡ = ngebut · Tabrak kurcaci pembawa 🎁 = dapat 🐄, klik ikonnya / F = sapi bantu memotong',
+    trackpad: 'WASD / panah atau klik-tahan lalu geser: atas = maju, kiri/kanan = belok · Tabrak kurcaci pembawa 🎁 = dapat 🐄, klik ikonnya / F = sapi bantu memotong',
+    touch: 'Taruh jempol di mana saja lalu geser: atas = maju, kiri/kanan = belok · Lewati ⚡ = ngebut · Tabrak kurcaci pembawa 🎁 = dapat 🐄, ketuk ikonnya = sapi bantu memotong',
   },
   makeDef,
   create: (def) => new MowWorld(def),

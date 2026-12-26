@@ -6,7 +6,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/three-addons/GLTFLoader.js';
 
-const VERSION = 18; // bump together with index.html when the .glb files change
+const VERSION = 19; // bump together with index.html when the .glb files change
 const packs = new Map(); // name -> { models: Map } once loaded
 const pending = new Map();
 
