@@ -3,6 +3,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { toyMaterial } from '../render3d.js';
 import { CAR_Y, ROAD_W, KINDS, WEAPONS } from '../modes/zombie.js';
+import { Shots } from './shots.js';
 import { Crowd, classMaterial, makeModel, usePack } from '../models.js';
 
 const ROOF = 88;
@@ -154,7 +155,6 @@ export class ZombieScene {
       zhead: new THREE.SphereGeometry(1, 14, 10),
       arm: new THREE.CapsuleGeometry(0.28, 1.2, 3, 6).rotateX(Math.PI / 2),
       eye: new THREE.SphereGeometry(0.22, 8, 6),
-      tracer: new THREE.BoxGeometry(1, 1, 1),
       ring: new THREE.TorusGeometry(14, 2, 6, 24).rotateX(Math.PI / 2),
       copArm: new THREE.CapsuleGeometry(3, 10, 3, 8).rotateX(Math.PI / 2),
       badge: new THREE.CylinderGeometry(2.6, 2.6, 1.2, 6).rotateX(Math.PI / 2),
@@ -181,9 +181,9 @@ export class ZombieScene {
     this.eyeMat = new THREE.MeshBasicMaterial({ color: '#2a2433' });
     this.cops = new Map();
     this.zmeshes = new Map();
-    this.tracers = [];
-    this.tracerPool = [];
+    this.shots = new Shots(g, world.W / 2, world.H / 2);
     this.lastShot = new Map();
+    this.up = new THREE.Vector3(0, 1, 0);
     this.zprev = new Map();
     this.crowds = null;
     if (this.hd) {
@@ -398,18 +398,53 @@ export class ZombieScene {
     return m;
   }
 
-  tracer(x0, y0, x1, y1, color, thick, core) {
-    const m = this.tracerPool.pop() || new THREE.Mesh(this.geo.tracer, new THREE.MeshBasicMaterial({ transparent: true }));
-    const W2 = this.world.W / 2, H2 = this.world.H / 2;
-    const ax = x0 - W2, az = y0 - H2, bx = x1 - W2, bz = y1 - H2;
-    const len = Math.hypot(bx - ax, bz - az);
-    m.material.color.set(color);
-    m.material.opacity = 1;
-    m.position.set((ax + bx) / 2, ROOF + 18, (az + bz) / 2);
-    m.rotation.set(0, -Math.atan2(bz - az, bx - ax), 0);
-    m.scale.set(len, thick, thick);
-    core.levelGroup.add(m);
-    this.tracers.push({ m, life: 0.09 });
+  bombModel() {
+    if (this.hd) {
+      const m = makeModel('zombie', 'gun3').root, g = new THREE.Group();
+      m.position.y = -7; // spin around its middle
+      g.add(m);
+      g.scale.setScalar(1.9);
+      return g;
+    }
+    const b = new THREE.Mesh(new THREE.SphereGeometry(10, 12, 8), this.gunMat);
+    b.castShadow = true;
+    return b;
+  }
+
+  // What this officer's blaster does right now. Visual only; the host decides hits.
+  shoot(p, c, ax, ay, snap, mine, core, now, dt) {
+    const sx = this.world.slotX(p.pid), W2 = this.world.W / 2, H2 = this.world.H / 2;
+    const w = WEAPONS[p.w] ? p.w : 0, yaw = c.g.rotation.y;
+    const a = new THREE.Vector3(3, 27, 27).applyAxisAngle(this.up, yaw).add(c.g.position);
+    this.shots.beam(p.pid, p.fire && w === 4, a, yaw, now, dt);
+    if (!p.fire || w === 3) return;
+    if (w === 1) { c.kick = 0.25 + Math.random() * 0.2; this.shots.spray(a, yaw, dt, c); }
+    if (w === 4) c.kick = 0.3 + Math.sin(now / 30) * 0.12;
+    if (now - (this.lastShot.get(p.pid) || 0) < 1000 / WEAPONS[w].rate) return;
+    this.lastShot.set(p.pid, now);
+    c.n = (c.n || 0) + 1;
+    if (core.shotSound) core.shotSound(w, mine);
+    const chest = (z) => new THREE.Vector3(z.rx - W2, KINDS[z.kind].r * 1.3 + (z.state === 1 ? ROOF - 30 : 0), z.ry - H2);
+    if (w === 1 || w === 4) { // these reach several zombies: show each one getting hit
+      const hits = w === 4 ? this.world.rayHits(sx, CAR_Y, ax, ay, 8).slice(0, 6)
+        : [-2, -1, 0, 1, 2].map((k) => { const b = Math.atan2(ay - CAR_Y, ax - sx) + k * 0.11; return this.world.rayHits(sx, CAR_Y, sx + Math.cos(b), CAR_Y + Math.sin(b), 6)[0]; }).filter(Boolean);
+      for (const z of hits) {
+        if (w === 1) this.shots.splash(chest(z), 6);
+        else this.shots.burst('star', chest(z), 4, ['#ff86c4', '#ffe14d', '#5fdc7a', '#4fc3ff'].map((k) => new THREE.Color(k)), 140, 7, 0.4);
+      }
+      return;
+    }
+    // Land on the first zombie in the way, else near the crosshair.
+    let hit = this.world.rayHits(sx, CAR_Y, ax, ay, 4)[0], bd = snap;
+    if (snap) for (const z of this.world.zombies.values()) {
+      const d = z.state === 2 ? Infinity : Math.hypot(z.x - ax, z.y - ay);
+      if (d < bd) { bd = d; hit = z; }
+    }
+    const b = hit ? chest(hit) : new THREE.Vector3(ax - W2, 10, ay - H2);
+    c.kick = w === 2 ? 0.5 : 1;
+    if (w === 2) this.shots.rapid(a, b, c.n);
+    else if (w === 5) this.shots.icy(a, b);
+    else this.shots.pistol(a, b);
   }
 
   burst(x, y, z, core) {
@@ -431,6 +466,8 @@ export class ZombieScene {
     const k = Math.min(1.9, Math.max(1, 1.25 / aspect));
     const carZ = this.carZ;
     core.camera.position.set(0, 300 * k + 30, carZ - 230 * k);
+    const sh = this.shots ? this.shots.shake * 7 : 0; // a nearby blast rattles the view
+    if (sh) { const t = performance.now(); core.camera.position.x += Math.sin(t / 17) * sh; core.camera.position.y += Math.cos(t / 13) * sh; }
     core.camera.lookAt(0, 0, carZ + 560);
     core.camera.updateMatrixWorld();
     return true;
@@ -484,40 +521,39 @@ export class ZombieScene {
         c.kick = Math.max(0, c.kick - dt * 14);
         c.arms.position.z = -c.kick * 2.4;
         c.arms.rotation.x = -c.kick * 0.09;
+        // Throwing: arms swing from overhead to the front, then a new bomb appears.
+        const since = (now - (c.thrown ?? -1e9)) / 1000;
+        if (c.gunId === 3) {
+          if (since < 0.32) c.arms.rotation.x = since < 0.16 ? -2.3 + since / 0.16 * 2.6 : 0.3 * (1 - (since - 0.16) / 0.16);
+          else c.arms.rotation.x = p.fire ? -Math.min(1, (since - 0.32) / 0.25) * 2.3 : -0.25;
+          c.gun.visible = since > 0.3;
+          c.gun.scale.setScalar(1.25 * Math.min(1, Math.max(0.01, (since - 0.3) / 0.15)));
+        }
         c.head.rotation.z = Math.sin(now / 500 + p.pid * 2) * 0.04;
         c.g.position.y += 1.4;
       }
       c.ring.visible = !t.me;
       c.ring.position.set(ax - W2, 2, ay - H2);
       anchors.set(p.pid, new THREE.Vector3(sx - W2, ROOF + 6, CAR_Y - H2 + 20));
-      // Muzzle tracers at the weapon's fire rate (visual only; hits come from the host).
-      if (p.fire) {
-        const wpn = WEAPONS[p.w] || WEAPONS[0];
-        const last = this.lastShot.get(p.pid) || 0;
-        if (now - last > 1000 / wpn.rate) {
-          this.lastShot.set(p.pid, now);
-          c.kick = 1;
-          const base = Math.atan2(ay - CAR_Y, ax - sx);
-          const L = Math.min(1500, Math.hypot(ax - sx, ay - CAR_Y) + 40);
-          if (p.w === 1) {
-            for (let k = -2; k <= 2; k++) { const a = base + k * 0.11; this.tracer(sx, CAR_Y + 10, sx + Math.cos(a) * L, CAR_Y + Math.sin(a) * L, wpn.color, 3, core); }
-          } else if (p.w === 4) {
-            const hue = new THREE.Color().setHSL((now / 600) % 1, 0.8, 0.65);
-            this.tracer(sx, CAR_Y + 10, sx + Math.cos(base) * 1500, CAR_Y + Math.sin(base) * 1500, hue, 7, core);
-          } else {
-            this.tracer(sx, CAR_Y + 10, sx + Math.cos(base) * L, CAR_Y + Math.sin(base) * L, wpn.color, p.w === 3 ? 6 : 3, core);
-          }
-        }
-      }
+      this.shoot(p, c, ax, ay, t.me && view.aim ? (view.aim.as ? 70 : 0) : 45, t.me, core, now, dt);
     }
     for (const [pid, c] of this.cops) if (!seenCop.has(pid)) { c.g.visible = false; c.ring.visible = false; } else c.g.visible = true;
 
-    for (let i = this.tracers.length - 1; i >= 0; i--) {
-      const tr = this.tracers[i];
-      tr.life -= dt;
-      tr.m.material.opacity = Math.max(0, tr.life / 0.09);
-      if (tr.life <= 0) { core.levelGroup.remove(tr.m); this.tracerPool.push(tr.m); this.tracers.splice(i, 1); }
+    for (const pid of this.shots.beams.keys()) if (!seenCop.has(pid)) this.shots.beams.get(pid).mesh.visible = false;
+
+    // Bombs: thrown over the head, then the blast where the host says it landed.
+    for (const ev of world.visual.splice(0)) {
+      if (ev.k === 'boom') { this.shots.boom(ev.x, ev.y); continue; }
+      const c = this.cops.get(ev.by);
+      const from = c ? c.g.position.clone().add(new THREE.Vector3(0, 62, 0)) : new THREE.Vector3(0, ROOF + 60, this.carZ);
+      if (c) c.thrown = now;
+      this.shots.throwBomb(from, ev.x, ev.y, this.bombModel());
+      if (core.shotSound) core.shotSound(3, ev.by === view.myId);
     }
+    this.shots.update(world, dt, now);
+    const iced = [];
+    for (const z of world.zombies.values()) if (z.state === 3) iced.push([z.rx - W2, z.ry - H2, (KINDS[z.kind] || KINDS[0]).r, z.id]);
+    this.shots.iceBlocks(iced);
 
     // Zombies (green, arms out) → townsfolk (pastel, arms up, waving).
     const seen = new Set();

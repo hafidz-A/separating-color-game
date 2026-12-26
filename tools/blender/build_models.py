@@ -10,6 +10,7 @@ import math
 import os
 import sys
 import bpy
+from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -195,11 +196,21 @@ def guns():
         p.cyl((math.sin(a) * 1.2, 2.2 + math.cos(a) * 1.2, 10.5), .75, 10, '#e8ecf8', seg=6, r=rot(PI / 2))
     p.cyl((0, 2.2, 13), 2.3, 1.4, '#3b6fd0', seg=10, r=rot(PI / 2))
     p.cyl((0, -2.4, 4.6), 2.6, 3, '#ffd84d', seg=10, bevel=.5, r=rot(0, 0, PI / 2)); out.append(m)
-    # 3 bubble-bomb launcher
-    m = Model('gun3'); p = m.part('body'); grip(p, '#3b3f55')
-    p.cyl((0, 2.6, 4), 3.1, 17, '#9b7bff', seg=12, bevel=.6, r=rot(PI / 2))
-    p.torus((0, 2.6, 12.5), 3.2, .9, '#ffd84d', seg=12, sides=5, r=rot(PI / 2))
-    p.ball((0, 2.6, 12.6), 2.7, '#2c2c3a', seg=10, rings=6); out.append(m)
+    # 3 bubble bomb: held, then thrown whole
+    m = Model('gun3'); p = m.part('body')
+    p.ball((0, 4, 0), 5.6, '#3d3a52', seg=14, rings=9)
+    p.lathe((0, 4, 0), [(5.62, -1), (5.75, 0), (5.62, 1)], '#ff86c4', seg=14, r=rot(0, 0, .3))
+    p.cyl((0, 9.7, 0), 2, 1.8, '#8a93ad', seg=8, bevel=.3)
+    p.rod((0, 10.4, 0), (1, 12.4, 0), .5, '#e8d6b0', seg=5, caps=1)
+    p.rod((1, 12.4, 0), (2.8, 13.4, 0), .5, '#e8d6b0', seg=5, caps=1)
+    p.ball((3.2, 13.6, 0), 1.1, '#ffb52e', 'glow', 6, 4)
+    for q in (0, PI):   # a cheeky face on both sides
+        e = rot(0, q, 0)
+        for s in (-1, 1):
+            at = e @ Vector((s * 1.9, 5.8, 4.9))
+            p.ball(at, (1.15, 1.35, .7), W, seg=8, rings=5, r=e)
+            p.ball(e @ Vector((s * 1.8, 5.7, 5.5)), (.6, .75, .3), INK, seg=6, rings=4, r=e)
+    out.append(m)
     # 4 rainbow laser
     m = Model('gun4'); p = m.part('body'); grip(p, '#ffffff')
     p.loft([(-5, 0, 2.2, 1.4, 1.8, .7), (0, 0, 2.2, 2.4, 2.8, .7), (6, 0, 2.2, 1.5, 1.6, .8)], '#ffffff', seg=10)

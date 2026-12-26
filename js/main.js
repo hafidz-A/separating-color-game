@@ -68,6 +68,7 @@ renderer.registerScene('puzzle', new PuzzleScene());
 renderer.registerScene('golf', new GolfScene());
 renderer.registerScene('zombie', new ZombieScene());
 renderer.registerScene('mow', new MowScene());
+renderer.shotSound = shotSound;
 // Fetch the 3D models early so they are ready before the first level.
 for (const pack of ['zombie', 'mow']) loadPack(pack);
 
@@ -116,6 +117,54 @@ function tone(freq, dur, type = 'sine', vol = 0.08, delay = 0) {
   o.stop(t + dur + 0.02);
 }
 let lastPop = 0;
+// A tone that slides from f0 to f1 (pews, whooshes, thumps).
+function sweep(f0, f1, dur, type = 'sine', vol = 0.06, delay = 0) {
+  const a = ac();
+  if (!a) return;
+  const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(a.destination);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+// Filtered noise (water, explosions).
+let noiseBuf = null;
+function noise(dur, f0, f1, vol) {
+  const a = ac();
+  if (!a) return;
+  if (!noiseBuf) {
+    noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const t = a.currentTime, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  s.buffer = noiseBuf;
+  f.type = 'lowpass';
+  f.frequency.setValueAtTime(f0, t);
+  f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f).connect(g).connect(a.destination);
+  s.start(t, Math.random() * 0.4, dur + 0.02);
+}
+
+// Each blaster in Kabur dari Zombi has its own sound; teammates are quieter.
+let laserNote = 0;
+function shotSound(w, mine) {
+  const v = mine ? 1 : 0.35;
+  if (w === 0) sweep(900, 380, 0.09, 'triangle', 0.06 * v);
+  else if (w === 1) noise(0.3, 3800, 1500, 0.035 * v);
+  else if (w === 2) sweep(520, 160, 0.05, 'square', 0.022 * v);
+  else if (w === 3) sweep(260, 620, 0.22, 'sine', 0.06 * v);
+  else if (w === 4) sweep(520 * Math.pow(2, [0, 4, 7, 12, 7, 4][laserNote++ % 6] / 12), 620 * Math.pow(2, [0, 4, 7, 12, 7, 4][laserNote % 6] / 12), 0.17, 'sine', 0.045 * v);
+  else if (w === 5) { sweep(1900, 1300, 0.12, 'sine', 0.035 * v); sweep(2600, 2100, 0.1, 'sine', 0.02 * v, 0.04); }
+}
+
 const sfx = {
   pop(c) {
     const now = performance.now();
@@ -421,8 +470,8 @@ function showEvent(ev) {
   } else if (ev.k === 'weapon') {
     if (ev.by === S.myId) sfx.hole();
   } else if (ev.k === 'boom') {
-    S.fx.push({ x: ev.x, y: ev.y, ring: '#ff86c4', text: '💥', t0: performance.now(), color: '#ff5fa2' });
-    sfx.splash();
+    S.fx.push({ x: ev.x, y: ev.y, ring: '#ff86c4', text: 'DUAR! 💥', t0: performance.now(), color: '#ff5fa2' });
+    noise(0.55, 700, 60, 0.3); sweep(150, 38, 0.45, 'sine', 0.22);
   } else if (ev.k === 'bump') {
     tone(110, 0.12, 'square', 0.04);
   }
@@ -1677,7 +1726,7 @@ function frame(now) {
   S.fx = S.fx.filter((f) => now - f.t0 < 900);
   S.emotes = S.emotes.filter((e) => now - e.t0 < 1600);
   const colors = new Map([...S.players.values()].map((p) => [p.id, p.color]));
-  renderer.draw(w, { now, tools, fx: S.fx, emotes: S.emotes, showOwnTag: S.mode !== 'solo', myId: S.myId, colors, golf: S.golf, aim: S.hasPointer ? { x: S.input.x, y: S.input.y } : null });
+  renderer.draw(w, { now, tools, fx: S.fx, emotes: S.emotes, showOwnTag: S.mode !== 'solo', myId: S.myId, colors, golf: S.golf, aim: S.hasPointer ? { x: S.input.x, y: S.input.y, as: S.input.as } : null });
   renderZombieUI(w, now);
   $('stick').hidden = !(w && MODES[w.mode].ui.stick && S.phase === 'play');
   requestAnimationFrame(frame);

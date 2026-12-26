@@ -19,6 +19,8 @@ export const WEAPONS = [
 ];
 export const WEAPON_TIME = 20;
 const INV_MAX = 3;
+export const BOMB_R = 95; // blast radius
+export const bombFlight = (dist) => 0.35 + dist / 2400; // seconds a thrown bomb is in the air
 
 // Zombie kinds: speed is how fast they close in on the car.
 export const KINDS = [
@@ -56,6 +58,8 @@ class ZombieWorld {
     this.players = new Map();
     this.tools = new Map();
     this.events = [];
+    this.bombs = [];
+    this.visual = [];
     for (const p of def.players || []) this.join(p[0]);
     this.spawnT = 1.2;
     this.failed = false;
@@ -182,8 +186,23 @@ class ZombieWorld {
         if (z) this.hit(z, p.pid);
       }
     } else if (w === 3) {
-      for (const z of this.zombies.values()) if (z.state !== 2 && Math.hypot(z.x - ax, z.y - ay) < 95) this.hit(z, p.pid, 3);
-      this.events.push({ k: 'boom', by: p.pid, x: ax, y: ay });
+      // Thrown, not shot: it lands after a moment. Lead the zombie under the
+      // crosshair so it runs into the blast.
+      let t = null, td = 70;
+      for (const z of this.zombies.values()) {
+        const d = z.state === 2 ? Infinity : Math.hypot(z.x - ax, z.y - ay);
+        if (d < td) { td = d; t = z; }
+      }
+      let T = bombFlight(Math.hypot(ax - x0, ay - y0));
+      if (t && t.state === 0) {
+        ax = t.x;
+        for (let k = 0; k < 2; k++) {
+          ay = Math.max(CAR_Y + 60, t.y - KINDS[t.kind].speed * this.speedUp() * T);
+          T = bombFlight(Math.hypot(ax - x0, ay - y0));
+        }
+      }
+      this.bombs.push({ by: p.pid, x: ax, y: ay, t: T });
+      this.events.push({ k: 'throw', by: p.pid, x: ax, y: ay });
     } else if (w === 4) {
       for (const z of this.rayHits(x0, y0, ax, ay, 8).slice(0, 6)) this.hit(z, p.pid);
     } else {
@@ -194,6 +213,8 @@ class ZombieWorld {
       }
     }
   }
+
+  speedUp() { return 1 + Math.min(this.n, 15) * 0.05; }
 
   step(dt) {
     this.time += dt;
@@ -212,8 +233,18 @@ class ZombieWorld {
       }
     }
 
+    // Bombs in the air
+    for (let i = this.bombs.length - 1; i >= 0; i--) {
+      const b = this.bombs[i];
+      b.t -= dt;
+      if (b.t > 0) continue;
+      this.bombs.splice(i, 1);
+      for (const z of [...this.zombies.values()]) if (z.state !== 2 && Math.hypot(z.x - b.x, z.y - b.y) < BOMB_R) this.hit(z, b.by, 3);
+      this.events.push({ k: 'boom', by: b.by, x: b.x, y: b.y });
+    }
+
     // Zombies
-    const speedUp = 1 + Math.min(this.n, 15) * 0.05;
+    const speedUp = this.speedUp();
     let clinging = 0;
     for (const z of [...this.zombies.values()]) {
       const K = KINDS[z.kind];
@@ -261,7 +292,10 @@ class ZombieWorld {
 
   progress() { return { done: Math.min(this.goal, Math.floor(this.dist)), total: this.goal }; }
 
-  applyEvent() {}
+  // Bomb throws and blasts wait here for the 3D scene to show them.
+  applyEvent(ev) {
+    if ((ev.k === 'throw' || ev.k === 'boom') && this.visual.length < 40) this.visual.push(ev);
+  }
 
   describe() {
     return {
